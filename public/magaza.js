@@ -1,254 +1,337 @@
-import { cizimSvg, urunGorseli, acik } from './cizimler.js';
+import { cizimSvg, urunGorseli } from './cizimler.js';
+import { $, $$, DURUM_ADLARI, bildir, bildirimKapat, el, ikon, kucult, kurus, para, satis, toplamStok } from './ortak.js';
+import { BEDENLER, boySahnesiKur, boydanBeden, cicekleriDik, ipiKur, yildizlariSer } from './sahne.js';
 
-const SEPET_ANAHTAR = 'minimeadow-sepet';
-const $ = (s) => document.querySelector(s);
-const tl = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
-const para = (n) => tl.format(n);
-const kurus = (n) => Math.round(Number(n) * 100);
-
+const BOS_FILTRE = { kategori: 'hepsi', yas: 'hepsi', beden: 'hepsi', cinsiyet: 'hepsi', ara: '', stokta: false, favori: false };
 const durum = {
   ayarlar: {}, kategoriler: [], urunler: [],
-  filtre: { kategori: 'hepsi', yas: 'hepsi', cinsiyet: 'hepsi', ara: '', sira: 'onerilen', stokta: false },
-  sepet: [],
+  filtre: { ...BOS_FILTRE }, sira: 'onerilen',
+  sepet: [], favoriler: [], siparisler: [],
+  kupon: null,  // { kod, tur, deger, altSinir }
+  boy: null,    // boy cetvelinde seçilen cm; seçilmediyse null
   secili: null, // açık ürün penceresi: { urun, beden, adet }
 };
 
+// ---------------------------------------------------------------- tarayıcıda saklananlar
+function sakla(ad, deger) {
+  try { localStorage.setItem('minimeadow-' + ad, JSON.stringify(deger)); } catch { /* gizli pencere ya da dolu */ }
+}
+function getir(ad) {
+  try { return JSON.parse(localStorage.getItem('minimeadow-' + ad)); } catch { return null; }
+}
+const dizi = (v, uygun) => (Array.isArray(v) ? v.filter(uygun) : []);
+function saklananlariOku() {
+  durum.sepet = dizi(getir('sepet'), (k) => k && typeof k.urunId === 'string' && typeof k.beden === 'string' && Number.isInteger(k.adet) && k.adet > 0);
+  durum.favoriler = dizi(getir('favoriler'), (f) => typeof f === 'string');
+  durum.siparisler = dizi(getir('siparisler'), (s) => s && typeof s.no === 'string' && typeof s.takip === 'string');
+}
+
 // ---------------------------------------------------------------- yardımcılar
-const satis = (u) => (u.indirimli != null && u.indirimli < u.fiyat ? u.indirimli : u.fiyat);
-const toplamStok = (u) => u.stok.reduce((t, s) => t + s.adet, 0);
 const urunBul = (id) => durum.urunler.find((u) => u.id === id);
 const kategoriAdi = (id) => durum.kategoriler.find((k) => k.id === id)?.ad ?? '';
-const kucult = (s) => s.toLocaleLowerCase('tr-TR');
+const indirimde = (u) => satis(u) < u.fiyat;
+const indirimOrani = (u) => Math.round((1 - satis(u) / u.fiyat) * 100);
+const yasAdi = (u) => (u.yasGrubu === 'bebek' ? 'Bebek' : 'Çocuk');
 
-function el(etiket, ozellik = {}, ...cocuklar) {
-  const e = document.createElement(etiket);
-  for (const [k, v] of Object.entries(ozellik)) {
-    if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (v === true) e.setAttribute(k, '');
-    else if (v !== false && v != null) e.setAttribute(k, v);
-  }
-  e.append(...cocuklar.filter((c) => c != null));
-  return e;
-}
-
-let bildirimZaman;
-function bildir(mesaj) {
-  const b = $('#bildirim');
-  b.textContent = mesaj;
-  b.classList.add('gorunur');
-  clearTimeout(bildirimZaman);
-  bildirimZaman = setTimeout(() => b.classList.remove('gorunur'), 2400);
-}
-
-function fiyatHtml(u) {
-  const kap = el('div', { class: 'fiyat' });
-  const s = satis(u);
-  if (s < u.fiyat) kap.append(el('b', { class: 'indirimde', text: para(s) }), el('s', { text: para(u.fiyat) }));
-  else kap.append(el('b', { text: para(u.fiyat) }));
-  return kap;
-}
+const fiyatParcalari = (u) => (indirimde(u)
+  ? [el('b', { class: 'indirimde', text: para(satis(u)) }), el('s', { text: para(u.fiyat) })]
+  : [el('b', { text: para(u.fiyat) })]);
 
 // ---------------------------------------------------------------- veri
 async function yukle() {
   try {
     const cevap = await fetch('/api/magaza', { cache: 'no-store' });
     const veri = await cevap.json();
-    if (!cevap.ok) throw new Error(veri.hata || 'Ürünler yüklenemedi.');
+    if (!cevap.ok) throw new Error(veri.hata);
     Object.assign(durum, { ayarlar: veri.ayarlar, kategoriler: veri.kategoriler, urunler: veri.urunler });
+    return true;
   } catch (h) {
-    $('#urunler').replaceChildren(el('p', { class: 'yukleme-hata', text: '⚠️ ' + (h.message || 'Sunucuya ulaşılamadı.') + ' Sunucunun açık olduğundan emin olup sayfayı yenileyin.' }));
+    const mesaj = h instanceof TypeError || h instanceof SyntaxError || !h.message ? 'Sunucuya ulaşılamadı. Mini Meadow.command açık mı?' : h.message;
+    $('#urunler').replaceChildren(el('div', { class: 'yukleme-hata' }, el('p', { text: mesaj }),
+      el('button', { class: 'dugme ikincil', type: 'button', onclick: () => location.reload() }, 'Yeniden dene')));
     return false;
   }
-  return true;
 }
 
 function ayarlariUygula() {
   const a = durum.ayarlar;
-  if (a.duyuru) { $('#duyuru').textContent = a.duyuru; $('#duyuru').hidden = false; }
+  $('#duyuru').textContent = a.duyuru;
+  $('#duyuru').hidden = !a.duyuru;
   for (const s of ['#logoAd', '#altAd']) $(s).textContent = a.magazaAdi;
   document.title = `${a.magazaAdi} · Çocuk Giyim`;
   $('#altSlogan').textContent = a.slogan || '';
-  $('#kargoBilgi').textContent = 'Ücretsiz kargo';
-  $('#kargoAlt').textContent = `${para(a.ucretsizKargo)} ve üzeri siparişlerde`;
-}
-
-function heroCiz() {
-  const parcalar = [['p1', 'elbise', '#ff9db5', 'puantiye'], ['p2', 'bere', '#ffc94d', 'cizgili'], ['p3', 'body', '#7cc4f2', 'yildiz']];
-  for (const [sinif, c, r, d] of parcalar) {
-    const p = el('div', { class: 'hero-parca ' + sinif });
-    p.innerHTML = cizimSvg(c, r, d);
-    $('#heroSanat').append(p);
-  }
+  $('#kargoBilgi').textContent = a.ucretsizKargo > 0 ? `${para(a.ucretsizKargo).replace(/,00$/, '')} üzeri kargo ücretsiz` : 'Kargo ücretsiz';
 }
 
 // ---------------------------------------------------------------- katalog
 function kategorileriCiz() {
-  const kap = $('#kategoriCipler');
-  const say = (id) => durum.urunler.filter((u) => id === 'hepsi' || u.kategori === id).length;
-  const liste = [{ id: 'hepsi', ad: 'Tümü' }, ...durum.kategoriler.filter((k) => say(k.id) > 0)];
-  kap.replaceChildren(...liste.map((k) => el('button', {
-    class: 'cip', type: 'button', 'aria-pressed': String(durum.filtre.kategori === k.id),
-    onclick: () => { durum.filtre.kategori = k.id; kategorileriCiz(); urunleriCiz(); },
-  }, `${k.ad} `, el('small', { text: `(${say(k.id)})` }))));
+  const sayi = (id) => durum.urunler.filter((u) => u.kategori === id).length;
+  const cip = (id, ad, ornek) => el('button', {
+    class: 'cip', type: 'button', 'aria-pressed': String(durum.filtre.kategori === id),
+    onclick: () => filtreUygula({ kategori: id }),
+  }, ornek ? urunGorseli(ornek) : null, el('span', { text: ad }), ornek ? el('small', { text: String(sayi(id)) }) : null);
+  $('#kategoriCipler').replaceChildren(cip('hepsi', 'Hepsi'),
+    ...durum.kategoriler.filter((k) => sayi(k.id)).map((k) => cip(k.id, k.ad, durum.urunler.find((u) => u.kategori === k.id))));
 }
+
+function bedenSecenekleriniDoldur() {
+  // Önce ölçü tablosundaki bedenler (küçükten büyüğe), sonra çorap/bere gibi kendi ölçüsü olanlar.
+  const tablo = BEDENLER.map((b) => b.ad);
+  const diger = [...new Set(durum.urunler.flatMap((u) => u.stok.map((s) => s.beden)))].filter((b) => !tablo.includes(b));
+  const grup = (ad, liste) => el('optgroup', { label: ad }, ...liste.map((b) => el('option', { value: b, text: b })));
+  $('#bedenSec').replaceChildren(el('option', { value: 'hepsi', text: 'Hepsi' }), grup('Kıyafet', tablo), ...(diger.length ? [grup('Aksesuar', diger)] : []));
+}
+
+const bedeniVar = (u, beden) => u.stok.some((s) => s.beden === beden && s.adet > 0);
 
 function filtrele() {
   const f = durum.filtre;
   const ara = kucult(f.ara.trim());
-  let liste = durum.urunler.filter((u) =>
+  const liste = durum.urunler.filter((u) =>
     (f.kategori === 'hepsi' || u.kategori === f.kategori) &&
     (f.yas === 'hepsi' || u.yasGrubu === f.yas) &&
+    (f.beden === 'hepsi' || bedeniVar(u, f.beden)) &&
     (f.cinsiyet === 'hepsi' || u.cinsiyet === f.cinsiyet || (f.cinsiyet !== 'unisex' && u.cinsiyet === 'unisex')) &&
     (!f.stokta || toplamStok(u) > 0) &&
+    (!f.favori || durum.favoriler.includes(u.id)) &&
     (!ara || kucult(`${u.ad} ${u.aciklama} ${kategoriAdi(u.kategori)}`).includes(ara)));
   const sirala = {
-    onerilen: (a, b) => (toplamStok(b) > 0) - (toplamStok(a) > 0) || b.yeni - a.yeni,
+    onerilen: (a, b) => b.yeni - a.yeni,
     yeni: (a, b) => b.yeni - a.yeni,
     artan: (a, b) => satis(a) - satis(b),
     azalan: (a, b) => satis(b) - satis(a),
-    indirim: (a, b) => (b.fiyat - satis(b)) / b.fiyat - (a.fiyat - satis(a)) / a.fiyat,
-  }[f.sira];
-  return liste.sort(sirala);
+    indirim: (a, b) => indirimOrani(b) - indirimOrani(a),
+  }[durum.sira];
+  // Hangi sıralama seçilirse seçilsin tükenenler sonda kalır.
+  return liste.sort((a, b) => (toplamStok(b) > 0) - (toplamStok(a) > 0) || sirala(a, b));
 }
 
-function urunKarti(u) {
+function favoriDugmesi(u) {
+  const secili = durum.favoriler.includes(u.id);
+  return el('button', { class: 'yuvarlak-dugme favori', type: 'button', 'aria-pressed': String(secili), 'aria-label': `${u.ad} favorilerde`, onclick: () => favoriDegistir(u) }, ikon('kalp'));
+}
+
+function bedenAraligi(u) {
+  const b = u.stok.filter((s) => s.adet > 0).map((s) => s.beden);
+  return b.length > 1 ? `${b[0]} ile ${b.at(-1)} arası` : b[0] ?? '';
+}
+
+function urunKarti(u, sira) {
   const stok = toplamStok(u);
-  const s = satis(u);
-  const rozetler = el('div', { class: 'rozetler' });
-  if (u.yeni) rozetler.append(el('span', { class: 'etiket yeni', text: 'Yeni' }));
-  if (s < u.fiyat) rozetler.append(el('span', { class: 'etiket indirim', text: `%${Math.round((1 - s / u.fiyat) * 100)}` }));
-  if (stok > 0 && stok <= 3) rozetler.append(el('span', { class: 'etiket az', text: 'Son ürünler' }));
-
-  const gorsel = el('button', { class: 'urun-gorsel', type: 'button', 'aria-label': `${u.ad} ayrıntıları`, onclick: () => urunAc(u.id) });
-  gorsel.style.background = u.gorsel ? '#f6f1ea' : acik(u.renk, 0.84);
-  gorsel.append(urunGorseli(u));
-
-  const bedenler = u.stok.filter((x) => x.adet > 0).map((x) => x.beden);
-  return el('article', { class: 'urun' + (stok === 0 ? ' tukendi' : '') },
-    rozetler, gorsel,
-    el('div', { class: 'urun-bilgi' },
-      el('span', { class: 'urun-kat', text: kategoriAdi(u.kategori) }),
-      el('h3', { text: u.ad }),
-      fiyatHtml(u),
-      el('div', { class: 'urun-alt' },
-        el('span', { class: 'beden-ozet', text: stok ? `${bedenler.length} beden` : 'Stokta yok' }),
-        el('button', { class: 'mini-dugme', type: 'button', disabled: stok === 0, onclick: () => urunAc(u.id) }, stok ? 'Beden seç' : 'Tükendi'))));
+  const rozet = stok === 0 ? ['tukendi', 'Tükendi'] : indirimde(u) ? ['indirim', `%${indirimOrani(u)} indirim`] : stok <= 3 ? ['az', 'Son ürünler'] : u.yeni ? ['yeni', 'Yeni'] : null;
+  const kart = el('article', { class: 'urun' + (stok ? '' : ' tukendi'), 'data-id': u.id },
+    el('button', { class: 'urun-gorsel', type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: () => urunAc(u.id) }, urunGorseli(u, { asili: true })),
+    el('div', { class: 'urun-etiket' },
+      rozet ? el('span', { class: 'rozet-etiket ' + rozet[0], text: rozet[1] }) : null,
+      el('h3', {}, el('button', { type: 'button', onclick: () => urunAc(u.id) }, u.ad)),
+      el('p', { class: 'urun-beden', text: stok ? bedenAraligi(u) : 'Yakında yeniden ipte' }),
+      el('div', { class: 'fiyat' }, ...fiyatParcalari(u)),
+      favoriDugmesi(u)));
+  kart.style.setProperty('--gecikme', `${-(sira * 0.7) % 4}s`);
+  return kart;
 }
 
 function urunleriCiz() {
+  const f = durum.filtre;
   const liste = filtrele();
   $('#urunler').replaceChildren(...liste.map(urunKarti));
   $('#bosSonuc').hidden = liste.length > 0;
+  $('#bosMesaj').textContent = f.favori && !durum.favoriler.length
+    ? 'Henüz favorin yok. Beğendiğin kıyafetin kalbine dokun, burada biriksin.'
+    : 'Bu seçime uyan kıyafet ipte yok. Filtrelerden birini kaldırmayı dene.';
   $('#sonucSayi').textContent = `${liste.length} ürün`;
+
+  const secimAdi = (id) => $(id).selectedOptions[0].textContent;
+  const etkin = [
+    f.ara.trim() && ['ara', `“${f.ara.trim()}”`], f.yas !== 'hepsi' && ['yas', secimAdi('#yasSec')],
+    f.beden !== 'hepsi' && ['beden', `Beden: ${f.beden}`], f.cinsiyet !== 'hepsi' && ['cinsiyet', secimAdi('#cinsiyetSec')],
+    f.stokta && ['stokta', 'Stokta olanlar'], f.favori && ['favori', 'Favorilerim'],
+  ].filter(Boolean);
+  $('#etkinFiltreler').hidden = !etkin.length;
+  $('#etkinFiltreler').replaceChildren(...etkin.map(([ad, yazi]) => el('button', { type: 'button', 'aria-label': `${yazi} filtresini kaldır`, onclick: () => filtreUygula({ [ad]: BOS_FILTRE[ad] }) }, yazi, ikon('kapat'))));
+  const panelde = etkin.filter(([ad]) => !['ara', 'favori'].includes(ad)).length;
+  $('#filtreAcYazi').textContent = panelde ? `Filtrele (${panelde})` : 'Filtrele';
+}
+
+/** Filtreyi değiştirir, form öğelerini ve listeyi buna göre günceller. kaydir: katalog başına gider. */
+function filtreUygula(degisen, { kaydir = false } = {}) {
+  const f = Object.assign(durum.filtre, degisen);
+  if (kucult($('#arama').value) !== kucult(f.ara)) $('#arama').value = f.ara;
+  $('#yasSec').value = f.yas;
+  $('#bedenSec').value = f.beden;
+  $('#cinsiyetSec').value = f.cinsiyet;
+  $('#stoktaSec').checked = f.stokta;
+  if ('kategori' in degisen) kategorileriCiz();
+  urunleriCiz();
+  if (kaydir) $('#katalog').scrollIntoView();
 }
 
 function filtreleriBagla() {
-  const f = durum.filtre;
   let araZaman;
   $('#arama').addEventListener('input', (e) => {
     clearTimeout(araZaman);
-    araZaman = setTimeout(() => { f.ara = e.target.value; urunleriCiz(); }, 150);
+    araZaman = setTimeout(() => filtreUygula({ ara: e.target.value }), 150);
   });
-  $('#yasSec').addEventListener('change', (e) => { f.yas = e.target.value; urunleriCiz(); });
-  $('#cinsiyetSec').addEventListener('change', (e) => { f.cinsiyet = e.target.value; urunleriCiz(); });
-  $('#siraSec').addEventListener('change', (e) => { f.sira = e.target.value; urunleriCiz(); });
-  $('#stoktaSec').addEventListener('change', (e) => { f.stokta = e.target.checked; urunleriCiz(); });
-  $('#filtreSifirla').addEventListener('click', () => {
-    Object.assign(f, { kategori: 'hepsi', yas: 'hepsi', cinsiyet: 'hepsi', ara: '', stokta: false });
-    $('#arama').value = ''; $('#yasSec').value = 'hepsi'; $('#cinsiyetSec').value = 'hepsi'; $('#stoktaSec').checked = false;
-    kategorileriCiz(); urunleriCiz();
-  });
-  for (const a of document.querySelectorAll('.menu a[data-yas]')) {
-    a.addEventListener('click', () => { f.yas = a.dataset.yas; $('#yasSec').value = f.yas; urunleriCiz(); });
+  for (const [id, ad] of [['#yasSec', 'yas'], ['#bedenSec', 'beden'], ['#cinsiyetSec', 'cinsiyet']]) {
+    $(id).addEventListener('change', (e) => filtreUygula({ [ad]: e.target.value }));
   }
+  $('#siraSec').addEventListener('change', (e) => { durum.sira = e.target.value; urunleriCiz(); });
+  $('#stoktaSec').addEventListener('change', (e) => filtreUygula({ stokta: e.target.checked }));
+  $('#filtreSifirla').addEventListener('click', () => filtreUygula({ ...BOS_FILTRE }));
+  $('#filtreAc').addEventListener('click', (e) => {
+    const acik = $('#filtreler').classList.toggle('acik');
+    e.currentTarget.setAttribute('aria-expanded', String(acik));
+  });
+  for (const a of $$('.menu a[data-yas]')) a.addEventListener('click', () => filtreUygula({ ...BOS_FILTRE, yas: a.dataset.yas }));
+}
+
+// ---------------------------------------------------------------- favoriler
+function favoriSayisiniYaz() {
+  const n = durum.favoriler.filter(urunBul).length;
+  $('#favoriSayi').textContent = n;
+  $('#favoriSayi').hidden = !n;
+}
+function favoriDegistir(u) {
+  const vardi = durum.favoriler.includes(u.id);
+  durum.favoriler = vardi ? durum.favoriler.filter((f) => f !== u.id) : [...durum.favoriler, u.id];
+  sakla('favoriler', durum.favoriler);
+  favoriSayisiniYaz();
+  if (durum.filtre.favori) urunleriCiz();
+  else $(`.urun[data-id="${CSS.escape(u.id)}"] .favori`)?.setAttribute('aria-pressed', String(!vardi));
+  if (durum.secili) favoriYazisi();
+  bildir(vardi ? `${u.ad} favorilerden çıktı` : `${u.ad} favorilerine eklendi`);
 }
 
 // ---------------------------------------------------------------- ürün penceresi
-function sepettekiAdet(id, beden) {
-  return durum.sepet.find((k) => k.urunId === id && k.beden === beden)?.adet ?? 0;
-}
+const sepettekiAdet = (id, beden) => durum.sepet.find((k) => k.urunId === id && k.beden === beden)?.adet ?? 0;
 
-function urunAc(id) {
+/** Adres çubuğuna #urun=... yazılır: geri tuşu pencereyi kapatır, bağlantı paylaşılabilir. */
+function urunAc(id, { gecmis = true } = {}) {
   const u = urunBul(id);
   if (!u) return;
-  const ilkUygun = u.stok.filter((s) => s.adet > 0);
-  durum.secili = { urun: u, beden: ilkUygun.length === 1 ? ilkUygun[0].beden : null, adet: 1 };
-  $('#pGorsel').replaceChildren(urunGorseli(u));
-  $('#pGorsel').style.background = u.gorsel ? '#f6f1ea' : acik(u.renk, 0.84);
-  $('#pKat').textContent = `${kategoriAdi(u.kategori)} · ${u.yasGrubu === 'bebek' ? 'Bebek' : 'Çocuk'}`;
+  const p = $('#urunPencere');
+  if (gecmis) history[p.open ? 'replaceState' : 'pushState']({ urun: id }, '', '#urun=' + encodeURIComponent(id));
+  const uygun = u.stok.filter((s) => s.adet > 0).map((s) => s.beden);
+  const oneri = durum.boy && boydanBeden(durum.boy).ad;
+  durum.secili = { urun: u, adet: 1, oneri, beden: uygun.length === 1 ? uygun[0] : uygun.includes(durum.filtre.beden) ? durum.filtre.beden : uygun.includes(oneri) ? oneri : null };
+  $('#pGorsel').replaceChildren(urunGorseli(u, { asili: true }));
+  $('#pKat').textContent = `${kategoriAdi(u.kategori)}, ${kucult(yasAdi(u))}`;
   $('#pAd').textContent = u.ad;
-  $('#pFiyat').replaceChildren(...fiyatHtml(u).childNodes);
+  $('#pFiyat').replaceChildren(...fiyatParcalari(u));
   $('#pAcik').textContent = u.aciklama;
+  $('#pAcik').hidden = !u.aciklama;
+  favoriYazisi();
+  yakisanlariCiz(u);
   pencereGuncelle();
-  $('#urunPencere').showModal();
-  document.body.classList.add('kilitli');
+  if (!p.open) p.showModal();
+  p.scrollTop = 0;
+  $('.p-bilgi', p).scrollTop = 0;
+}
+
+function favoriYazisi() {
+  const secili = durum.favoriler.includes(durum.secili.urun.id);
+  $('#pFavori').setAttribute('aria-pressed', String(secili));
+  $('#pFavori span').textContent = secili ? 'Favorilerinde' : 'Favorilere ekle';
+}
+
+/** Aynı yaş grubundan, başka kategoriden ve başka türden üç parça; kız/erkek ayrımına uyar. */
+function yakisanlariCiz(u) {
+  const turler = new Set([u.cizim]);
+  const liste = durum.urunler.filter((a) =>
+    a.id !== u.id && a.kategori !== u.kategori && a.yasGrubu === u.yasGrubu && toplamStok(a) > 0 &&
+    (a.cinsiyet === u.cinsiyet || a.cinsiyet === 'unisex' || u.cinsiyet === 'unisex') &&
+    !turler.has(a.cizim) && turler.add(a.cizim)).slice(0, 3);
+  $('#yakisanlar').hidden = !liste.length;
+  $('#yakisanListe').replaceChildren(...liste.map((a) => el('button', { type: 'button', onclick: () => urunAc(a.id) },
+    urunGorseli(a), el('span', { text: a.ad }), el('b', { text: para(satis(a)) }))));
 }
 
 function pencereGuncelle() {
-  const { urun: u, beden, adet } = durum.secili;
+  const { urun: u, beden, adet, oneri } = durum.secili;
   $('#pBedenler').replaceChildren(...u.stok.map((s) => el('button', {
     class: 'beden-secim', type: 'button', disabled: s.adet === 0, 'aria-pressed': String(s.beden === beden),
-    title: s.adet === 0 ? 'Bu beden tükendi' : '',
-    onclick: () => { durum.secili.beden = s.beden; durum.secili.adet = 1; pencereGuncelle(); },
+    'aria-label': s.adet === 0 ? `${s.beden}, tükendi` : s.beden,
+    onclick: () => { Object.assign(durum.secili, { beden: s.beden, adet: 1 }); pencereGuncelle(); $('#pBedenler [aria-pressed="true"]').focus(); },
   }, s.beden)));
   const s = u.stok.find((x) => x.beden === beden);
   const kalan = s ? s.adet - sepettekiAdet(u.id, beden) : 0;
-  const not = $('#pBedenNot');
-  if (!s) not.textContent = toplamStok(u) ? '' : 'Bu ürün şu an tükendi.';
-  else if (kalan <= 0) not.textContent = 'Bu bedenin stoktaki tamamı zaten sepetinde.';
-  else if (s.adet <= 3) not.textContent = `Bu bedenden son ${s.adet} ürün!`;
-  else not.textContent = '';
+  $('#pBedenNot').textContent = !toplamStok(u) ? 'Bütün bedenler tükendi.'
+    : s && kalan <= 0 ? 'Bu bedenin stoktaki tamamı zaten sepetinde.'
+    : s && s.adet <= 3 ? `Bu bedenden son ${s.adet} ürün.`
+    : oneri && u.stok.some((x) => x.beden === oneri) ? `${durum.boy} cm boy için önerimiz: ${oneri}${bedeniVar(u, oneri) ? '' : ' (tükendi)'}`
+    : '';
   $('#pAdet').textContent = adet;
   $('#pAzalt').disabled = adet <= 1;
   $('#pArttir').disabled = !s || adet >= kalan;
   const ekle = $('#pEkle');
   ekle.disabled = !s || kalan <= 0;
-  ekle.textContent = !s ? 'Önce beden seç' : kalan <= 0 ? 'Sepette en fazla' : `Sepete ekle · ${para((satis(u) * 100 * adet) / 100)}`;
-}
-
-function pencereKapat() {
-  $('#urunPencere').close();
+  ekle.textContent = !toplamStok(u) ? 'Tükendi' : !s ? 'Önce beden seç' : kalan <= 0 ? 'Hepsi sepetinde' : `Sepete at, ${para((kurus(satis(u)) * adet) / 100)}`;
 }
 
 function pencereyiBagla() {
   const p = $('#urunPencere');
-  p.addEventListener('close', () => document.body.classList.remove('kilitli'));
-  p.addEventListener('click', (e) => { if (e.target === p) pencereKapat(); }); // arka plana tıklama
-  p.querySelector('[data-kapat]').addEventListener('click', pencereKapat);
-  $('#pAzalt').addEventListener('click', () => { durum.secili.adet = Math.max(1, durum.secili.adet - 1); pencereGuncelle(); });
+  p.addEventListener('close', () => {
+    durum.secili = null;
+    if (!location.hash.startsWith('#urun=')) return;
+    if (history.state?.urun) history.back(); // pencereyi biz açtıysak geçmişte fazladan adım kalmasın
+    else history.replaceState(null, '', location.pathname);
+  });
+  $('#pAzalt').addEventListener('click', () => { durum.secili.adet -= 1; pencereGuncelle(); });
   $('#pArttir').addEventListener('click', () => { durum.secili.adet += 1; pencereGuncelle(); });
+  $('#pFavori').addEventListener('click', () => favoriDegistir(durum.secili.urun));
+  $('#pPaylas').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(location.href); bildir('Bağlantı kopyalandı'); } catch { bildir('Kopyalanamadı. Adres çubuğundaki bağlantıyı kopyalayabilirsin.'); }
+  });
   $('#pEkle').addEventListener('click', () => {
     const { urun: u, beden, adet } = durum.secili;
+    const yer = $('#pGorsel .cizim, #pGorsel .foto').getBoundingClientRect();
     sepeteEkle(u.id, beden, adet);
-    pencereKapat();
-    bildir(`${u.ad} (${beden}) sepete eklendi`);
+    p.close();
+    sepeteUcur(u, yer);
+    bildir(`${u.ad} (${beden}) sepette`, { ad: 'Sepete git', tikla: sepetAc });
   });
+  const adrestenAc = () => {
+    const id = location.hash.startsWith('#urun=') ? decodeURIComponent(location.hash.slice(6)) : null;
+    if (id && urunBul(id)) urunAc(id, { gecmis: false });
+    else if (p.open) p.close();
+  };
+  window.addEventListener('popstate', adrestenAc);
+  return adrestenAc;
+}
+
+/** Kıyafet ipten düşüp sepete uçar. */
+function sepeteUcur(u, bas) {
+  const sepet = $('#sepetAc');
+  sepet.classList.remove('zipla');
+  void sepet.offsetWidth; // animasyon baştan başlasın
+  sepet.classList.add('zipla');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const son = sepet.getBoundingClientRect();
+  const ucan = el('div', { class: 'ucan' }, urunGorseli(u));
+  Object.assign(ucan.style, { left: `${bas.left}px`, top: `${bas.top}px`, width: `${bas.width}px` });
+  document.body.append(ucan);
+  const dx = son.left + son.width / 2 - bas.left - bas.width / 2;
+  const dy = son.top + son.height / 2 - bas.top - bas.width / 2;
+  ucan.animate([
+    { transform: 'none' },
+    { transform: `translate(${dx * 0.45}px, ${dy * 0.5 - 60}px) scale(.55) rotate(14deg)`, offset: 0.5 },
+    { transform: `translate(${dx}px, ${dy}px) scale(.08) rotate(40deg)`, opacity: 0.6 },
+  ], { duration: 620, easing: 'ease-in' });
+  setTimeout(() => ucan.remove(), 600);
 }
 
 // ---------------------------------------------------------------- sepet
-function sepetOku() {
-  try {
-    const v = JSON.parse(localStorage.getItem(SEPET_ANAHTAR) || '[]');
-    return Array.isArray(v) ? v.filter((k) => k && typeof k.urunId === 'string' && typeof k.beden === 'string' && k.adet > 0) : [];
-  } catch { return []; }
-}
-function sepetYaz() {
-  try { localStorage.setItem(SEPET_ANAHTAR, JSON.stringify(durum.sepet)); } catch { /* gizli pencere */ }
-}
-
 /** Sepeti güncel ürün ve stoklarla karşılaştırır: kalkan ürünü çıkarır, stoğu aşan adedi düşürür. */
 function sepetiDenetle() {
   const notlar = [];
   durum.sepet = durum.sepet.filter((k) => {
     const u = urunBul(k.urunId);
-    const s = u?.stok.find((x) => x.beden === k.beden);
-    if (!u || !s || s.adet === 0) { notlar.push(`${u?.ad ?? 'Bir ürün'} ${k.beden ? '(' + k.beden + ')' : ''} artık satışta değil, sepetten çıkarıldı.`); return false; }
-    if (k.adet > s.adet) { k.adet = s.adet; notlar.push(`${u.ad} (${k.beden}) için stokta ${s.adet} adet kaldı, adet düşürüldü.`); }
+    const stok = u?.stok.find((x) => x.beden === k.beden)?.adet ?? 0;
+    if (!stok) { notlar.push(`${u ? `${u.ad} (${k.beden})` : 'Bir ürün'} artık stokta yok, sepetten çıkarıldı.`); return false; }
+    if (k.adet > stok) { k.adet = stok; notlar.push(`${u.ad} (${k.beden}) için stokta ${stok} adet kaldı, adet düşürüldü.`); }
     return true;
   });
-  sepetYaz();
+  sakla('sepet', durum.sepet);
   return notlar;
 }
 
@@ -257,178 +340,263 @@ function sepeteEkle(id, beden, adet) {
   if (k) k.adet += adet; else durum.sepet.push({ urunId: id, beden, adet });
   sepetiDenetle();
   sepetCiz();
-  const r = $('#sepetSayi');
-  r.classList.remove('zipla'); void r.offsetWidth; r.classList.add('zipla');
 }
 
+/** Bütün tutarlar kuruş. Sunucu siparişte aynı hesabı yeniden yapar; buradaki yalnız gösterim. */
 function tutarlar() {
   const ara = durum.sepet.reduce((t, k) => t + kurus(satis(urunBul(k.urunId))) * k.adet, 0);
   const sinir = kurus(durum.ayarlar.ucretsizKargo || 0);
   const kargo = ara === 0 || ara >= sinir ? 0 : kurus(durum.ayarlar.kargoUcreti || 0);
-  return { ara, kargo, toplam: ara + kargo, sinir };
+  const k = durum.kupon;
+  const kuponEksik = k ? Math.max(0, kurus(k.altSinir) - ara) : 0;
+  const indirim = !k || kuponEksik ? 0 : k.tur === 'yuzde' ? Math.floor((ara * k.deger) / 100) : Math.min(ara, kurus(k.deger));
+  return { ara, kargo, indirim, kuponEksik, sinir, toplam: ara - indirim + kargo };
+}
+
+function kalemSatiri(k) {
+  const u = urunBul(k.urunId);
+  const stok = u.stok.find((x) => x.beden === k.beden).adet;
+  const degistir = (yeni) => {
+    if (yeni <= 0) durum.sepet = durum.sepet.filter((x) => x !== k);
+    else k.adet = Math.min(yeni, stok);
+    sakla('sepet', durum.sepet);
+    sepetCiz();
+  };
+  const kaldir = () => {
+    const yer = durum.sepet.indexOf(k);
+    degistir(0);
+    bildir(`${u.ad} sepetten çıktı`, { ad: 'Geri al', tikla: () => { durum.sepet.splice(yer, 0, k); sepetiDenetle(); sepetCiz(); } });
+  };
+  return el('li', { class: 'kalem' }, urunGorseli(u),
+    el('div', { class: 'kalem-bilgi' },
+      el('b', { text: u.ad }),
+      el('small', { text: k.beden }),
+      el('div', { class: 'adet', role: 'group', 'aria-label': `${u.ad} adedi` },
+        el('button', { type: 'button', 'aria-label': 'Azalt', onclick: () => (k.adet === 1 ? kaldir() : degistir(k.adet - 1)) }, '−'),
+        el('output', { text: String(k.adet) }),
+        el('button', { type: 'button', 'aria-label': 'Arttır', disabled: k.adet >= stok, onclick: () => degistir(k.adet + 1) }, '+'))),
+    el('div', { class: 'kalem-sag' },
+      el('b', { text: para((kurus(satis(u)) * k.adet) / 100) }),
+      el('button', { class: 'sil', type: 'button', 'aria-label': `${u.ad} ürününü kaldır`, onclick: kaldir }, 'Kaldır')));
 }
 
 function sepetCiz(uyarilar = []) {
   const adet = durum.sepet.reduce((t, k) => t + k.adet, 0);
   $('#sepetSayi').textContent = adet;
-  $('#sepetSayi').hidden = adet === 0;
-  $('#sepetBaslik').textContent = adet ? `Sepetim (${adet})` : 'Sepetim';
-
-  const bos = durum.sepet.length === 0;
-  $('#sepetBos').hidden = !bos;
-  $('#ozet').hidden = bos;
-  $('#kargoCubuk').hidden = bos;
-
-  $('#kalemler').replaceChildren(...durum.sepet.map((k) => {
-    const u = urunBul(k.urunId);
-    const stok = u.stok.find((x) => x.beden === k.beden).adet;
-    const degistir = (yeni) => {
-      if (yeni <= 0) durum.sepet = durum.sepet.filter((x) => x !== k);
-      else k.adet = Math.min(yeni, stok);
-      sepetYaz(); sepetCiz();
-    };
-    const resim = el('div', { class: 'kalem-gorsel' });
-    resim.style.background = u.gorsel ? '#f6f1ea' : acik(u.renk, 0.84);
-    resim.append(urunGorseli(u));
-    return el('li', { class: 'kalem' }, resim,
-      el('div', {},
-        el('b', { text: u.ad }),
-        el('small', { text: `Beden: ${k.beden}` }),
-        el('div', { class: 'adet' },
-          el('button', { type: 'button', 'aria-label': 'Azalt', onclick: () => degistir(k.adet - 1) }, '−'),
-          el('output', { text: String(k.adet) }),
-          el('button', { type: 'button', 'aria-label': 'Arttır', disabled: k.adet >= stok, onclick: () => degistir(k.adet + 1) }, '+'))),
-      el('div', { class: 'kalem-sag' },
-        el('b', { text: para((kurus(satis(u)) * k.adet) / 100) }),
-        el('button', { class: 'sil', type: 'button', onclick: () => { degistir(0); bildir(`${u.ad} sepetten çıkarıldı`); } }, 'Kaldır')));
-  }));
-  if (uyarilar.length) $('#kalemler').prepend(...uyarilar.map((m) => el('li', { class: 'kalem-uyari', text: '⚠️ ' + m })));
+  $('#sepetSayi').hidden = !adet;
+  $('#sepetAc').setAttribute('aria-label', adet ? `Sepeti aç, ${adet} ürün` : 'Sepeti aç');
+  $('#sepetBos').hidden = adet > 0;
+  $('#ozet').hidden = $('#kargoCubuk').hidden = !adet;
+  $('#kalemler').replaceChildren(...durum.sepet.map(kalemSatiri));
+  $('#sepetUyari').hidden = !uyarilar.length;
+  $('#sepetUyari').replaceChildren(...uyarilar.map((m) => el('li', { text: m })));
 
   const t = tutarlar();
-  $('#araToplam').textContent = para(t.ara / 100);
-  $('#kargoTutar').textContent = t.kargo === 0 ? 'Ücretsiz' : para(t.kargo / 100);
-  $('#genelToplam').textContent = para(t.toplam / 100);
-  $('#formToplam').textContent = para(t.toplam / 100);
+  const yaz = (id, k) => { $(id).textContent = para(k / 100); };
+  yaz('#araToplam', t.ara);
+  yaz('#genelToplam', t.toplam);
+  yaz('#formToplam', t.toplam);
+  $('#kargoTutar').textContent = t.kargo ? para(t.kargo / 100) : 'Ücretsiz';
+  $('#kuponForm').hidden = !!durum.kupon;
+  $('#indirimSatir').hidden = !durum.kupon;
+  if (durum.kupon) {
+    $('#indirimAd').textContent = `Kupon ${durum.kupon.kod}`;
+    $('#indirimTutar').textContent = t.indirim ? '−' + para(t.indirim / 100) : para(0);
+    kuponNotu(t.kuponEksik ? `Kuponun çalışması için ${para(t.kuponEksik / 100)} daha ekle.` : '');
+  }
   const kalan = t.sinir - t.ara;
-  $('#kargoMesaj').textContent = kalan > 0 ? `Ücretsiz kargo için ${para(kalan / 100)} daha ekle 🚚` : 'Kargon bedava! 🎉';
+  $('#kargoMesaj').textContent = kalan > 0 ? `${para(kalan / 100)} daha ekle, kargo bizden olsun.` : 'Kargon ücretsiz.';
   $('#kargoDolu').style.width = `${Math.min(100, t.sinir ? (t.ara / t.sinir) * 100 : 100)}%`;
+  adimBasligi();
 }
 
+function kuponNotu(mesaj) {
+  $('#kuponNot').textContent = mesaj;
+  $('#kuponNot').hidden = !mesaj;
+}
+
+async function gonderJson(yol, govde) {
+  const cevap = await fetch(yol, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mini-Meadow': '1' }, body: JSON.stringify(govde) });
+  return { kod: cevap.status, tamam: cevap.ok, veri: await cevap.json() };
+}
+
+let adim = 'sepet';
+function adimBasligi() {
+  const adet = durum.sepet.reduce((t, k) => t + k.adet, 0);
+  $('#sepetBaslik').textContent = { sepet: adet ? `Sepetim (${adet})` : 'Sepetim', form: 'Teslimat', tamam: 'Son adım', siparisler: 'Siparişlerim' }[adim];
+}
 function adimGoster(ad) {
-  for (const a of ['adimSepet', 'adimForm', 'adimTamam']) $('#' + a).hidden = a !== ad;
+  adim = ad;
+  for (const a of $$('[data-adim]')) a.hidden = a.dataset.adim !== ad;
+  $('#geriDon').hidden = !['form', 'siparisler'].includes(ad);
+  $('#siparislerimAc').hidden = ad !== 'sepet' || !durum.siparisler.length;
+  adimBasligi();
 }
-
 function sepetAc() {
-  const s = $('#sepet');
-  adimGoster('adimSepet');
-  $('#perde').hidden = false;
-  requestAnimationFrame(() => { $('#perde').classList.add('acik'); s.classList.add('acik'); });
-  s.inert = false;
-  s.setAttribute('aria-hidden', 'false');
-  document.body.classList.add('kilitli');
-  $('#sepetKapat').focus();
+  bildirimKapat();
+  adimGoster('sepet');
+  if (!$('#sepet').open) $('#sepet').showModal();
 }
 
-function sepetKapat() {
-  const s = $('#sepet');
-  s.classList.remove('acik');
-  $('#perde').classList.remove('acik');
-  s.inert = true;
-  s.setAttribute('aria-hidden', 'true');
-  document.body.classList.remove('kilitli');
-  setTimeout(() => { $('#perde').hidden = true; }, 250);
-  $('#sepetAc').focus();
+/** Sipariş durumları sunucudan, yalnız bu tarayıcıda saklı takip anahtarlarıyla sorulur. */
+async function siparislerimiAc() {
+  adimGoster('siparisler');
+  if (!$('#sepet').open) $('#sepet').showModal();
+  const kap = $('#siparislerim');
+  if (!durum.siparisler.length) return kap.replaceChildren(el('p', { class: 'form-bilgi', text: 'Bu tarayıcıdan verilmiş sipariş yok. Sipariş verdiğinde durumunu buradan izleyebilirsin.' }));
+  kap.replaceChildren(el('p', { class: 'form-bilgi', text: 'Durumlar getiriliyor…' }));
+  try {
+    const { tamam, veri } = await gonderJson('/api/takip', { siparisler: durum.siparisler });
+    if (!tamam) throw new Error(veri.hata);
+    const ASAMA = ['yeni', 'onaylandi', 'kargoda', 'teslim'];
+    kap.replaceChildren(...veri.siparisler.map((s) => {
+      const yer = ASAMA.indexOf(s.durum);
+      return el('article', { class: 'takip' },
+        el('header', {}, el('b', { text: s.no }), el('span', { text: para(s.toplam) })),
+        el('p', { text: s.kalemler.map((k) => `${k.adet} × ${k.ad} (${k.beden})`).join(', ') }),
+        s.durum === 'iptal' ? el('p', { class: 'form-hata', text: 'Bu sipariş iptal edildi.' })
+          : el('ol', {}, ...ASAMA.map((a, i) => el('li', { class: i <= yer ? 'gecti' : '', 'aria-current': i === yer ? 'step' : null }, a === 'yeni' ? 'Alındı' : a === 'teslim' ? 'Teslim' : DURUM_ADLARI[a]))));
+    }));
+    if (!veri.siparisler.length) kap.replaceChildren(el('p', { class: 'form-bilgi', text: 'Siparişlerin mağaza kaydından silinmiş.' }));
+  } catch {
+    kap.replaceChildren(el('p', { class: 'form-hata', text: 'Durumlar alınamadı. Sunucu açık mı? Sonra yeniden dene.' }));
+  }
 }
 
 function sepetiBagla() {
   $('#sepetAc').addEventListener('click', sepetAc);
-  $('#sepetKapat').addEventListener('click', sepetKapat);
-  $('#perde').addEventListener('click', sepetKapat);
-  for (const b of document.querySelectorAll('[data-sepet-kapat]')) b.addEventListener('click', sepetKapat);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#sepet').classList.contains('acik')) sepetKapat(); });
-  $('#devamEt').addEventListener('click', () => { adimGoster('adimForm'); $('#formHata').hidden = true; $('#adimForm').ad.focus(); });
-  $('#geriDon').addEventListener('click', () => adimGoster('adimSepet'));
+  $('#geriDon').addEventListener('click', () => adimGoster('sepet'));
+  $('#siparislerimAc').addEventListener('click', siparislerimiAc);
+  $('#altSiparis').addEventListener('click', siparislerimiAc);
+  const form = $('#siparisForm');
+  $('#devamEt').addEventListener('click', () => { adimGoster('form'); $('#formHata').hidden = true; form.ad.focus(); });
 
-  const form = $('#adimForm');
+  $('#kuponForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const kod = e.target.kod.value.trim();
+    if (!kod) return kuponNotu('Önce kupon kodunu yaz.');
+    try {
+      const { tamam, veri } = await gonderJson('/api/kupon', { kod });
+      if (!tamam) return kuponNotu(veri.hata);
+      durum.kupon = veri;
+      e.target.reset();
+      sepetCiz();
+    } catch { kuponNotu('Sunucuya ulaşılamadı, tekrar dene.'); }
+  });
+  $('#kuponKaldir').addEventListener('click', () => { durum.kupon = null; kuponNotu(''); sepetCiz(); });
+
+  form.addEventListener('input', (e) => e.target.removeAttribute('aria-invalid'));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const hata = $('#formHata');
-    hata.hidden = true;
-    const eksik = [];
-    for (const ad of ['ad', 'adres']) {
-      const alan = form[ad];
-      const bos = !alan.value.trim();
-      alan.setAttribute('aria-invalid', String(bos));
-      if (bos) eksik.push(alan);
-    }
+    const hataYaz = (m) => { $('#formHata').textContent = m; $('#formHata').hidden = !m; };
+    hataYaz('');
+    const eksik = ['ad', 'adres'].map((a) => form[a]).filter((a) => !a.value.trim());
+    for (const a of eksik) a.setAttribute('aria-invalid', 'true');
     if (eksik.length) {
-      hata.textContent = 'Lütfen ad soyad ve teslimat adresini yaz.';
-      hata.hidden = false;
-      eksik[0].focus();
-      return;
+      hataYaz(eksik.length === 2 ? 'Ad soyad ve teslimat adresini yaz.' : eksik[0] === form.ad ? 'Ad soyad yaz.' : 'Teslimat adresini yaz.');
+      return eksik[0].focus();
     }
-    const dugme = $('#gonder');
-    dugme.disabled = true;
+    $('#gonder').disabled = true;
     // Pencereyi kullanıcı tıklarken açıyoruz; yoksa tarayıcı açılır pencere engelleyicisine takılır.
-    const waPencere = window.open('', '_blank');
+    const wa = window.open('', '_blank');
     try {
-      const cevap = await fetch('/api/siparis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Mini-Meadow': '1' },
-        body: JSON.stringify({
-          musteri: { ad: form.ad.value, telefon: form.telefon.value, adres: form.adres.value, not: form.not.value },
-          kalemler: durum.sepet,
-        }),
+      const { kod, tamam, veri } = await gonderJson('/api/siparis', {
+        musteri: { ad: form.ad.value, telefon: form.telefon.value, adres: form.adres.value, not: form.not.value },
+        kalemler: durum.sepet,
+        kupon: tutarlar().indirim ? durum.kupon.kod : '',
       });
-      const veri = await cevap.json();
-      if (!cevap.ok) {
-        waPencere?.close();
-        if (cevap.status === 409) { // stok değişmiş: ürünleri yenile, sepeti düzelt
-          await yukle();
+      if (!tamam) {
+        wa?.close();
+        if (kod === 409) { // stok değişmiş: ürünleri yenile, sepeti düzelt, nedenini sepette göster
+          if (!(await yukle())) return hataYaz(veri.hata);
           const notlar = sepetiDenetle();
-          urunleriCiz(); sepetCiz(notlar);
-          adimGoster('adimSepet');
-          bildir(veri.hata);
-        } else {
-          hata.textContent = veri.hata || 'Sipariş gönderilemedi.';
-          hata.hidden = false;
-        }
+          urunleriCiz();
+          sepetCiz(notlar.length ? notlar : [veri.hata]);
+          adimGoster('sepet');
+        } else if (kod === 422) { // kupon bu arada kapanmış ya da süresi dolmuş
+          durum.kupon = null;
+          sepetCiz();
+          kuponNotu(veri.hata);
+          adimGoster('sepet');
+        } else hataYaz(veri.hata || 'Sipariş gönderilemedi.');
         return;
       }
-      if (waPencere) { waPencere.opener = null; waPencere.location.href = veri.whatsapp; }
+      if (wa) { wa.opener = null; wa.location.href = veri.whatsapp; }
+      const ilk = urunBul(durum.sepet[0].urunId);
+      $('#tamamSanat').innerHTML = ilk.gorsel ? cizimSvg('tisort', '#5fae6e', 'papatya', { asili: true }) : cizimSvg(ilk.cizim, ilk.renk, ilk.desen, { asili: true });
       $('#siparisNo').textContent = veri.no;
       $('#waLink').href = veri.whatsapp;
       $('#mesajOnizleme').textContent = veri.mesaj;
-      durum.sepet = [];
-      sepetYaz(); sepetCiz();
+      durum.siparisler = [{ no: veri.no, takip: veri.takip }, ...durum.siparisler].slice(0, 20);
+      sakla('siparisler', durum.siparisler);
+      Object.assign(durum, { sepet: [], kupon: null });
+      sakla('sepet', durum.sepet);
+      kuponNotu('');
       form.reset();
-      adimGoster('adimTamam');
+      adimGoster('tamam');
+      sepetCiz();
     } catch {
-      waPencere?.close();
-      hata.textContent = 'Sunucuya ulaşılamadı. İnternet/sunucu bağlantısını kontrol edip tekrar dene.';
-      hata.hidden = false;
+      wa?.close();
+      hataYaz('Sunucuya ulaşılamadı. Sunucunun açık olduğunu kontrol edip tekrar dene.');
     } finally {
-      dugme.disabled = false;
+      $('#gonder').disabled = false;
     }
   });
 }
 
+// ---------------------------------------------------------------- boy cetveli
+function boyuBagla() {
+  $('#olcuTablo').replaceChildren(...BEDENLER.map((b) => el('tr', { 'data-beden': b.ad },
+    el('td', { text: b.ad }), el('td', { text: b.boy.join('-') }), el('td', { text: b.kilo }))));
+  let ilk = true;
+  const ayarla = boySahnesiKur((cm) => {
+    const b = boydanBeden(cm);
+    const sayi = durum.urunler.filter((u) => bedeniVar(u, b.ad)).length;
+    $('#boyDeger').textContent = `${cm} cm`;
+    $('#boyBeden').textContent = b.ad;
+    $('#boyOlcu').textContent = `${b.boy.join('-')} cm, ${b.kilo} kg`;
+    $('#boyGoster').textContent = sayi ? `Bu bedendeki ${sayi} kıyafeti göster` : 'Bu bedende ürün kalmadı';
+    $('#boyGoster').disabled = !sayi;
+    for (const s of $$('#olcuTablo tr')) s.classList.toggle('secili', s.dataset.beden === b.ad);
+    if (!ilk) { durum.boy = cm; sakla('boy', cm); }
+  });
+  const kayitli = Number(getir('boy'));
+  if (kayitli >= 50 && kayitli <= 140) durum.boy = kayitli;
+  ayarla(durum.boy ?? 101);
+  ilk = false;
+  $('#boyGoster').addEventListener('click', () => filtreUygula({ ...BOS_FILTRE, beden: boydanBeden(Number($('#boyKaydir').value)).ad }, { kaydir: true }));
+}
+
 // ---------------------------------------------------------------- başlat
 async function basla() {
-  heroCiz();
-  filtreleriBagla();
-  pencereyiBagla();
-  sepetiBagla();
-  durum.sepet = sepetOku();
+  cicekleriDik();
+  yildizlariSer();
+  for (const d of $$('dialog')) { // arka plana ya da çarpıya tıklayınca kapanır
+    d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-kapat]')) d.close(); });
+  }
+  $('#urunler').replaceChildren(...Array.from({ length: 8 }, () => el('div', { class: 'urun iskelet' }, el('div', { class: 'urun-gorsel' }, el('div')), el('div', { class: 'urun-etiket' }))));
+  saklananlariOku();
   if (!(await yukle())) return;
+
   ayarlariUygula();
-  const notlar = sepetiDenetle();
+  bedenSecenekleriniDoldur();
+  filtreleriBagla();
   kategorileriCiz();
   urunleriCiz();
-  sepetCiz(notlar);
-  // Başka sekmede sepet değişirse bu sekme de güncellensin.
-  window.addEventListener('storage', (e) => {
-    if (e.key === SEPET_ANAHTAR) { durum.sepet = sepetOku(); sepetiDenetle(); sepetCiz(); }
+  favoriSayisiniYaz();
+  ipiKur(durum.urunler, urunAc);
+  boyuBagla();
+  sepetiBagla();
+  sepetCiz(sepetiDenetle());
+  pencereyiBagla()(); // adres #urun=... ile geldiyse pencereyi hemen aç
+  $('#favoriAc').addEventListener('click', () => filtreUygula({ ...BOS_FILTRE, favori: !durum.filtre.favori }, { kaydir: true }));
+
+  window.addEventListener('storage', (e) => { // başka sekmede değişirse burada da güncellensin
+    if (!e.key?.startsWith('minimeadow-')) return;
+    saklananlariOku();
+    sepetCiz(sepetiDenetle());
+    favoriSayisiniYaz();
+    urunleriCiz();
   });
 }
 

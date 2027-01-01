@@ -130,7 +130,7 @@
     "cinsiyet": "unisex",
     "fiyat": 199.9,
     "indirimli": null,
-    "cizim": "body",
+    "cizim": "uzunbody",
     "renk": "#b9a7f0",
     "desen": "yildiz",
     "gorsel": "",
@@ -338,7 +338,7 @@
     "indirimli": null,
     "cizim": "pantolon",
     "renk": "#a0704f",
-    "desen": "cizgili",
+    "desen": "fitil",
     "gorsel": "",
     "yeni": false,
     "aktif": true,
@@ -500,7 +500,7 @@
     "cinsiyet": "unisex",
     "fiyat": 749.9,
     "indirimli": 649.9,
-    "cizim": "mont",
+    "cizim": "yagmurluk",
     "renk": "#ffd23f",
     "desen": "puantiye",
     "gorsel": "",
@@ -612,6 +612,166 @@
       {
         "beden": "31-34",
         "adet": 3
+      }
+    ]
+  },
+  {
+    "id": "papatyali-tisort",
+    "ad": "Papatyalı Tişört",
+    "aciklama": "Çayırdan toplanmış gibi: baştan aşağı papatya baskılı, bol kesim penye tişört.",
+    "kategori": "ust-giyim",
+    "yasGrubu": "cocuk",
+    "cinsiyet": "kiz",
+    "fiyat": 269.9,
+    "indirimli": null,
+    "cizim": "tisort",
+    "renk": "#5fae6e",
+    "desen": "papatya",
+    "gorsel": "",
+    "yeni": true,
+    "aktif": true,
+    "stok": [
+      {
+        "beden": "2-3 yaş",
+        "adet": 3
+      },
+      {
+        "beden": "3-4 yaş",
+        "adet": 4
+      },
+      {
+        "beden": "4-5 yaş",
+        "adet": 5
+      },
+      {
+        "beden": "5-6 yaş",
+        "adet": 4
+      },
+      {
+        "beden": "7-8 yaş",
+        "adet": 2
+      },
+      {
+        "beden": "9-10 yaş",
+        "adet": 1
+      }
+    ]
+  },
+  {
+    "id": "ekose-pileli-etek",
+    "ad": "Ekose Pileli Etek",
+    "aciklama": "Yünlü görünümlü ekose kumaş, yumuşak lastikli bel. Okul günlerine de yakışır.",
+    "kategori": "elbise-etek",
+    "yasGrubu": "cocuk",
+    "cinsiyet": "kiz",
+    "fiyat": 319.9,
+    "indirimli": 269.9,
+    "cizim": "etek",
+    "renk": "#3f6fb5",
+    "desen": "ekose",
+    "gorsel": "",
+    "yeni": false,
+    "aktif": true,
+    "stok": [
+      {
+        "beden": "2-3 yaş",
+        "adet": 2
+      },
+      {
+        "beden": "3-4 yaş",
+        "adet": 2
+      },
+      {
+        "beden": "4-5 yaş",
+        "adet": 3
+      },
+      {
+        "beden": "5-6 yaş",
+        "adet": 3
+      },
+      {
+        "beden": "7-8 yaş",
+        "adet": 2
+      },
+      {
+        "beden": "9-10 yaş",
+        "adet": 1
+      }
+    ]
+  },
+  {
+    "id": "cizgili-bebek-tisortu",
+    "ad": "Çizgili Bebek Tişörtü",
+    "aciklama": "Omuzdan çıtçıtlı, yumuşacık penye. Kafadan rahat geçer.",
+    "kategori": "ust-giyim",
+    "yasGrubu": "bebek",
+    "cinsiyet": "unisex",
+    "fiyat": 169.9,
+    "indirimli": null,
+    "cizim": "tisort",
+    "renk": "#ef6a5b",
+    "desen": "cizgili",
+    "gorsel": "",
+    "yeni": true,
+    "aktif": true,
+    "stok": [
+      {
+        "beden": "0-3 ay",
+        "adet": 3
+      },
+      {
+        "beden": "3-6 ay",
+        "adet": 4
+      },
+      {
+        "beden": "6-12 ay",
+        "adet": 4
+      },
+      {
+        "beden": "12-18 ay",
+        "adet": 3
+      },
+      {
+        "beden": "18-24 ay",
+        "adet": 2
+      }
+    ]
+  },
+  {
+    "id": "bebek-esofman-alti",
+    "ad": "Bebek Eşofman Altı",
+    "aciklama": "Geniş ribana bel, emeklemeye uygun bol ağ kesimi.",
+    "kategori": "alt-giyim",
+    "yasGrubu": "bebek",
+    "cinsiyet": "unisex",
+    "fiyat": 189.9,
+    "indirimli": null,
+    "cizim": "pantolon",
+    "renk": "#3bb39a",
+    "desen": "puantiye",
+    "gorsel": "",
+    "yeni": false,
+    "aktif": true,
+    "stok": [
+      {
+        "beden": "0-3 ay",
+        "adet": 4
+      },
+      {
+        "beden": "3-6 ay",
+        "adet": 5
+      },
+      {
+        "beden": "6-12 ay",
+        "adet": 4
+      },
+      {
+        "beden": "12-18 ay",
+        "adet": 3
+      },
+      {
+        "beden": "18-24 ay",
+        "adet": 2
       }
     ]
   }

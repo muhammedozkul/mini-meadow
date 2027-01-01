@@ -4,80 +4,98 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mini Meadow · Çocuk Giyim</title>
-  <meta name="description" content="Bebek ve çocuklar için rahat, renkli kıyafetler. Sepetini hazırla, siparişini WhatsApp'tan gönder.">
+  <meta name="description" content="Bebek ve çocuklar için rahat, renkli kıyafetler. İpten beğendiğini seç, siparişini WhatsApp'tan gönder.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script src="/tema.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cherry+Bomb+One&family=Figtree:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="/ortak.css">
   <link rel="stylesheet" href="/stil.css">
   <script type="module" src="/magaza.js"></script>
 </head>
 <body>
-  <div class="duyuru" id="duyuru" hidden></div>
+  <p class="duyuru" id="duyuru" hidden></p>
 
-  <header class="ust">
+  <header class="ust" id="ust">
     <div class="ust-ic kap">
-      <a class="logo" href="#" aria-label="Ana sayfa">
-        <svg viewBox="0 0 48 48" aria-hidden="true">
-          <path d="M24 44 C24 34 24 30 24 24" stroke="#3bb39a" stroke-width="3.5" stroke-linecap="round" fill="none"/>
-          <path d="M24 36 C17 36 13 31 13 27 C19 27 24 31 24 36 Z" fill="#3bb39a"/>
-          <g fill="#ff9db5"><circle cx="24" cy="11" r="6"/><circle cx="33" cy="17" r="6"/><circle cx="30" cy="27" r="6"/><circle cx="18" cy="27" r="6"/><circle cx="15" cy="17" r="6"/></g>
-          <circle cx="24" cy="19" r="5.5" fill="#ffc94d"/>
-        </svg>
-        <span class="logo-ad" id="logoAd">Mini Meadow</span>
+      <a class="logo" href="/" aria-label="Ana sayfa">
+        <img src="/favicon.svg" alt="" width="40" height="40">
+        <span id="logoAd">Mini Meadow</span>
       </a>
       <nav class="menu" aria-label="Ana menü">
-        <a href="#katalog" data-yas="hepsi">Tümü</a>
         <a href="#katalog" data-yas="bebek">Bebek</a>
         <a href="#katalog" data-yas="cocuk">Çocuk</a>
+        <a href="#beden">Beden bul</a>
         <a href="#nasil">Nasıl sipariş?</a>
-        <a href="#beden">Beden rehberi</a>
       </nav>
-      <button class="sepet-dugme" id="sepetAc" type="button" aria-label="Sepeti aç">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12l-1.2 11.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8L6 7Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9V6a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <span>Sepet</span>
-        <b class="rozet" id="sepetSayi" hidden>0</b>
-      </button>
+      <div class="ust-sag">
+        <button class="yuvarlak-dugme" type="button" data-tema-dugme aria-label="Gündüz / gece temasını değiştir">
+          <svg class="ikon tema-ay" aria-hidden="true"><use href="/ikonlar.svg#ay"/></svg>
+          <svg class="ikon tema-gunes" aria-hidden="true"><use href="/ikonlar.svg#gunes"/></svg>
+        </button>
+        <button class="yuvarlak-dugme" type="button" id="favoriAc" aria-label="Favorilerim">
+          <svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#kalp"/></svg>
+          <b class="rozet" id="favoriSayi" hidden></b>
+        </button>
+        <button class="sepet-dugme" id="sepetAc" type="button" aria-label="Sepeti aç">
+          <svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#sepet"/></svg>
+          <span>Sepet</span>
+          <b class="rozet" id="sepetSayi" hidden></b>
+        </button>
+      </div>
     </div>
   </header>
 
   <main>
-    <section class="hero kap">
-      <div class="hero-yazi">
-        <span class="ust-etiket">Yeni sezon geldi 🌼</span>
-        <h1>Küçük maceracılar için <em>rahat</em> ve <em>renkli</em> kıyafetler</h1>
-        <p>Oyun parkından doğum gününe, her güne uygun yumuşak parçalar. Bedenini seç, sepetini hazırla, siparişini WhatsApp'tan tek mesajla gönder.</p>
+    <section class="hero" id="hero">
+      <div class="gok" aria-hidden="true">
+        <div class="yildizlar" id="yildizlar"></div>
+        <div class="gok-cismi"></div>
+        <svg class="bulut b1" viewBox="0 0 200 80"><path d="M30 70a26 26 0 0 1 4-51 38 38 0 0 1 70-6 30 30 0 0 1 46 20 20 20 0 0 1 20 37Z"/></svg>
+        <svg class="bulut b2" viewBox="0 0 200 80"><path d="M24 70a20 20 0 0 1 6-40 32 32 0 0 1 58-10 26 26 0 0 1 44 12 19 19 0 0 1 38 38Z"/></svg>
+        <svg class="bulut b3" viewBox="0 0 200 80"><path d="M30 70a26 26 0 0 1 4-51 38 38 0 0 1 70-6 30 30 0 0 1 46 20 20 20 0 0 1 20 37Z"/></svg>
+      </div>
+      <svg class="tepeler" viewBox="0 0 1440 320" preserveAspectRatio="none" aria-hidden="true">
+        <path class="tepe1" d="M0 130C200 40 420 50 640 120S1120 190 1440 60V320H0Z"/>
+        <path class="tepe2" d="M0 210C260 120 480 170 760 200S1220 140 1440 190V320H0Z"/>
+        <path class="tepe3" d="M0 262C300 300 620 220 900 250S1290 290 1440 250V320H0Z"/>
+      </svg>
+      <div class="hero-yazi kap">
+        <h1>Bugün ipte, yarın parkta.</h1>
+        <p>0-10 yaş için yumuşak, renkli ve bol hareketli kıyafetler. İpten beğendiğine dokun, bedenini seç, siparişini WhatsApp'tan gönder.</p>
         <div class="hero-dugmeler">
-          <a class="dugme ana" href="#katalog">Alışverişe başla</a>
-          <a class="dugme ikincil" href="#nasil">Nasıl çalışır?</a>
+          <a class="dugme ana" href="#katalog">Kıyafetlere bak</a>
+          <a class="dugme ikincil" href="#beden"><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#cetvel"/></svg>Bedenini bul</a>
         </div>
       </div>
-      <div class="hero-sanat" id="heroSanat" aria-hidden="true">
-        <span class="balon b1"></span><span class="balon b2"></span><span class="balon b3"></span>
-      </div>
+      <div class="ip-sahne" id="ipSahne"><svg aria-hidden="true"><g id="direkler"></g><path id="ipYolu"/></svg></div>
+      <div class="cicekler" data-cicekler aria-hidden="true"></div>
     </section>
 
-    <section class="avantajlar kap" aria-label="Avantajlar">
-      <div><span>🚚</span><b id="kargoBilgi">Ücretsiz kargo</b><small id="kargoAlt">Belirli tutar üzeri</small></div>
-      <div><span>💬</span><b>WhatsApp'tan sipariş</b><small>Sepet tek mesajda gelir</small></div>
-      <div><span>🧺</span><b>Yumuşak kumaşlar</b><small>Cilde dost pamuk ağırlıklı</small></div>
-      <div><span>🔁</span><b>14 gün değişim</b><small>Beden uymazsa değiştir</small></div>
-    </section>
+    <ul class="avantajlar" aria-label="Neden Mini Meadow">
+      <li><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#kargo"/></svg><span id="kargoBilgi">Ücretsiz kargo fırsatı</span></li>
+      <li><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#whatsapp"/></svg><span>Sipariş tek WhatsApp mesajı</span></li>
+      <li><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#degisim"/></svg><span>Beden uymazsa 14 gün değişim</span></li>
+    </ul>
 
     <section class="katalog kap" id="katalog">
       <div class="baslik-satir">
-        <h2>Ürünler</h2>
-        <p class="sonuc-sayi" id="sonucSayi" aria-live="polite"></p>
+        <h2>İpteki kıyafetler</h2>
+        <p class="sonuc-sayi" id="sonucSayi" role="status"></p>
       </div>
 
-      <div class="filtreler">
-        <div class="cipler" id="kategoriCipler" role="group" aria-label="Kategori"></div>
-        <div class="filtre-satir">
-          <label class="arama">
-            <span class="gizli">Ürün ara</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            <input id="arama" type="search" placeholder="Ürün ara… (ör. elbise)" autocomplete="off">
-          </label>
+      <div class="cipler" id="kategoriCipler" role="group" aria-label="Kategori"></div>
+      <div class="filtre-satir">
+        <label class="arama">
+          <span class="gizli">Ürün ara</span>
+          <svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#ara"/></svg>
+          <input id="arama" type="search" placeholder="Elbise, mont, bere…" autocomplete="off">
+        </label>
+        <button class="dugme ikincil filtre-ac" id="filtreAc" type="button" aria-expanded="false" aria-controls="filtreler">
+          <svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#suzgec"/></svg><span id="filtreAcYazi">Filtrele</span>
+        </button>
+        <div class="filtreler" id="filtreler">
           <label class="secim"><span>Yaş</span>
             <select id="yasSec">
               <option value="hepsi">Hepsi</option>
@@ -85,6 +103,7 @@
               <option value="cocuk">Çocuk (2-10 yaş)</option>
             </select>
           </label>
+          <label class="secim"><span>Beden</span><select id="bedenSec"></select></label>
           <label class="secim"><span>Kimin için</span>
             <select id="cinsiyetSec">
               <option value="hepsi">Hepsi</option>
@@ -97,145 +116,169 @@
             <select id="siraSec">
               <option value="onerilen">Önerilen</option>
               <option value="yeni">Yeni gelenler</option>
-              <option value="artan">Fiyat: düşükten yükseğe</option>
-              <option value="azalan">Fiyat: yüksekten düşüğe</option>
-              <option value="indirim">İndirimdekiler önce</option>
+              <option value="artan">Önce ucuz</option>
+              <option value="azalan">Önce pahalı</option>
+              <option value="indirim">İndirimdekiler</option>
             </select>
           </label>
           <label class="kutu"><input id="stoktaSec" type="checkbox"> Yalnız stokta olanlar</label>
         </div>
       </div>
+      <div class="etkin-filtreler" id="etkinFiltreler" hidden></div>
 
-      <div class="urunler" id="urunler" aria-live="polite">
-        <p class="yukleniyor">Ürünler yükleniyor…</p>
-      </div>
+      <div class="urunler" id="urunler"></div>
       <div class="bos" id="bosSonuc" hidden>
-        <p>Bu filtrelere uyan ürün bulamadık 🧐</p>
-        <button class="dugme ikincil" id="filtreSifirla" type="button">Filtreleri temizle</button>
+        <p id="bosMesaj"></p>
+        <button class="dugme ikincil" id="filtreSifirla" type="button">Bütün kıyafetleri göster</button>
+      </div>
+    </section>
+
+    <section class="beden" id="beden">
+      <div class="beden-ic kap">
+        <div class="boy-sahne" id="boySahne"></div>
+        <div class="boy-yazi">
+          <h2>Papatyayı onun boyuna getir</h2>
+          <p>Çocuğunun boyunu ayarla, hangi bedeni giydiğini söyleyelim. Yaş yanıltabilir, boy daha doğru sonuç verir.</p>
+          <label class="boy-ayar">
+            <span>Boyu: <output id="boyDeger"></output></span>
+            <input id="boyKaydir" type="range" min="50" max="140" step="1">
+          </label>
+          <div class="boy-sonuc" aria-live="polite">
+            <strong id="boyBeden"></strong>
+            <span id="boyOlcu"></span>
+          </div>
+          <button class="dugme ana" id="boyGoster" type="button"></button>
+          <details class="olculer">
+            <summary>Bütün ölçüleri gör</summary>
+            <table>
+              <thead><tr><th scope="col">Beden</th><th scope="col">Boy (cm)</th><th scope="col">Kilo (kg)</th></tr></thead>
+              <tbody id="olcuTablo"></tbody>
+            </table>
+            <p>Ölçüler yaklaşıktır. İki beden arasında kalırsan büyük olanı seç.</p>
+          </details>
+        </div>
       </div>
     </section>
 
     <section class="nasil kap" id="nasil">
       <h2>Nasıl sipariş verilir?</h2>
       <ol class="adimlar">
-        <li><span>1</span><b>Ürünü ve bedeni seç</b><p>Ürüne tıkla, çocuğunun yaşına uygun bedeni seç ve sepete ekle.</p></li>
-        <li><span>2</span><b>Sepetini gözden geçir</b><p>Adetleri ayarla, kargo bedava sınırına ne kadar kaldığını gör.</p></li>
-        <li><span>3</span><b>WhatsApp'tan gönder</b><p>Adını ve adresini yaz; sepetin hazır bir mesaj olarak WhatsApp'ta açılır.</p></li>
-        <li><span>4</span><b>Onay ve kargo</b><p>Siparişini onaylayıp ödeme bilgisini mesajla iletiriz, ürünler kargoya çıkar.</p></li>
+        <li><b>Seç</b><p>Kıyafete dokun, bedeni seç, sepete at.</p></li>
+        <li><b>Gözden geçir</b><p>Adetleri ayarla, kuponun varsa yaz.</p></li>
+        <li><b>WhatsApp'tan gönder</b><p>Adını ve adresini yaz; sepetin hazır mesaj olarak açılır.</p></li>
+        <li><b>Takip et</b><p>Onay ve kargo durumunu "Siparişlerim"den izle.</p></li>
       </ol>
-    </section>
-
-    <section class="beden kap" id="beden">
-      <h2>Beden rehberi</h2>
-      <p class="aciklama">Ölçüler yaklaşık değerlerdir. İki beden arasında kalırsan büyük olanı seçmeni öneririz.</p>
-      <div class="tablo-kap">
-        <table>
-          <thead><tr><th>Beden</th><th>Boy (cm)</th><th>Kilo (kg)</th></tr></thead>
-          <tbody>
-            <tr><td>0-3 ay</td><td>56-62</td><td>3,5-6</td></tr>
-            <tr><td>3-6 ay</td><td>62-68</td><td>6-8</td></tr>
-            <tr><td>6-12 ay</td><td>68-80</td><td>8-10</td></tr>
-            <tr><td>12-18 ay</td><td>80-86</td><td>10-11,5</td></tr>
-            <tr><td>18-24 ay</td><td>86-92</td><td>11,5-13</td></tr>
-            <tr><td>2-3 yaş</td><td>92-98</td><td>13-15</td></tr>
-            <tr><td>3-4 yaş</td><td>98-104</td><td>15-17</td></tr>
-            <tr><td>4-5 yaş</td><td>104-110</td><td>17-19</td></tr>
-            <tr><td>5-6 yaş</td><td>110-116</td><td>19-21</td></tr>
-            <tr><td>7-8 yaş</td><td>122-128</td><td>23-27</td></tr>
-            <tr><td>9-10 yaş</td><td>134-140</td><td>28-33</td></tr>
-          </tbody>
-        </table>
-      </div>
     </section>
   </main>
 
   <footer class="alt">
-    <div class="kap alt-ic">
-      <div>
-        <b class="alt-ad" id="altAd">Mini Meadow</b>
-        <p class="alt-slogan" id="altSlogan"></p>
-        <p>Bu site bir öğrenme projesidir; gerçek satış yapılmaz. Ürün görselleri sitenin kendi çizimleridir.</p>
+    <div class="cicekler" data-cicekler aria-hidden="true"></div>
+    <div class="alt-zemin">
+      <div class="kap alt-ic">
+        <div>
+          <b class="alt-ad" id="altAd">Mini Meadow</b>
+          <p id="altSlogan"></p>
+          <p class="alt-not">Bu site bir öğrenme projesidir, gerçek satış yapılmaz. Ürün görselleri sitenin kendi çizimleridir.</p>
+        </div>
+        <nav aria-label="Alt menü">
+          <button type="button" id="altSiparis">Siparişlerim</button>
+          <a href="#beden">Beden bul</a>
+          <a href="/yonetim">Yönetim paneli</a>
+        </nav>
       </div>
-      <a class="panel-baglanti" href="/yonetim">Yönetim paneli</a>
     </div>
   </footer>
 
   <!-- Ürün ayrıntısı -->
   <dialog class="urun-pencere" id="urunPencere" aria-labelledby="pAd">
-    <button class="kapat" type="button" data-kapat aria-label="Kapat">×</button>
-    <div class="p-ic">
-      <div class="p-gorsel" id="pGorsel"></div>
-      <div class="p-bilgi">
-        <p class="p-kat" id="pKat"></p>
-        <h3 id="pAd"></h3>
-        <p class="p-fiyat" id="pFiyat"></p>
-        <p class="p-acik" id="pAcik"></p>
-        <fieldset class="bedenler">
-          <legend>Beden seç</legend>
-          <div id="pBedenler"></div>
-          <p class="beden-not" id="pBedenNot" aria-live="polite"></p>
-        </fieldset>
-        <div class="p-alt">
-          <div class="adet" aria-label="Adet">
-            <button type="button" id="pAzalt" aria-label="Azalt">−</button>
-            <output id="pAdet">1</output>
-            <button type="button" id="pArttir" aria-label="Arttır">+</button>
-          </div>
-          <button class="dugme ana" id="pEkle" type="button" disabled>Önce beden seç</button>
+    <div class="p-gorsel" id="pGorsel"></div>
+    <div class="p-bilgi">
+      <p class="p-kat" id="pKat"></p>
+      <h3 id="pAd"></h3>
+      <div class="fiyat" id="pFiyat"></div>
+      <p class="p-acik" id="pAcik"></p>
+      <fieldset class="bedenler">
+        <legend>Beden</legend>
+        <div id="pBedenler"></div>
+        <p class="beden-not" id="pBedenNot" aria-live="polite"></p>
+      </fieldset>
+      <div class="p-alt">
+        <div class="adet" role="group" aria-label="Adet">
+          <button type="button" id="pAzalt" aria-label="Azalt">−</button>
+          <output id="pAdet">1</output>
+          <button type="button" id="pArttir" aria-label="Arttır">+</button>
         </div>
+        <button class="dugme ana" id="pEkle" type="button"></button>
+      </div>
+      <div class="p-ek">
+        <button type="button" id="pFavori"><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#kalp"/></svg><span></span></button>
+        <button type="button" id="pPaylas"><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#baglanti"/></svg><span>Bağlantıyı kopyala</span></button>
+      </div>
+      <div class="yakisanlar" id="yakisanlar">
+        <h4>Yanına yakışır</h4>
+        <div id="yakisanListe"></div>
       </div>
     </div>
+    <button class="yuvarlak-dugme kapat" type="button" data-kapat aria-label="Kapat"><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#kapat"/></svg></button>
   </dialog>
 
   <!-- Sepet -->
-  <div class="perde" id="perde" hidden></div>
-  <aside class="sepet" id="sepet" aria-label="Sepet" aria-hidden="true" inert>
+  <dialog class="sepet" id="sepet" aria-labelledby="sepetBaslik">
     <div class="sepet-ust">
-      <h3 id="sepetBaslik">Sepetim</h3>
-      <button class="kapat" type="button" id="sepetKapat" aria-label="Sepeti kapat">×</button>
+      <button class="yuvarlak-dugme" type="button" id="geriDon" aria-label="Sepete dön" hidden><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#geri"/></svg></button>
+      <h3 id="sepetBaslik"></h3>
+      <button class="siparislerim" type="button" id="siparislerimAc">Siparişlerim</button>
+      <button class="yuvarlak-dugme" type="button" data-kapat aria-label="Sepeti kapat"><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#kapat"/></svg></button>
     </div>
 
-    <div class="sepet-adim" id="adimSepet">
+    <div class="sepet-adim" data-adim="sepet">
       <div class="kargo-cubuk" id="kargoCubuk"><p id="kargoMesaj"></p><div class="cubuk"><span id="kargoDolu"></span></div></div>
+      <ul class="sepet-uyari" id="sepetUyari" role="alert" hidden></ul>
       <ul class="kalemler" id="kalemler"></ul>
       <div class="sepet-bos" id="sepetBos">
-        <p>Sepetin şimdilik boş 🧸</p>
-        <button class="dugme ikincil" type="button" data-sepet-kapat>Ürünlere göz at</button>
+        <svg viewBox="0 0 160 120" aria-hidden="true"><path d="M44 50C48 14 112 14 116 50" fill="none" stroke="var(--ip)" stroke-width="7"/><path d="M18 50H142L130 104Q128 112 120 112H40Q32 112 30 104Z" fill="#d9a566"/><path d="M24 68H137M28 86H133M50 50L55 112M80 50V112M110 50L105 112" stroke="#b27f45" stroke-width="5"/><rect x="12" y="44" width="136" height="14" rx="7" fill="#c48f52"/></svg>
+        <p>Sepetin boş. İpte seni bekleyenler var.</p>
+        <button class="dugme ana" type="button" data-kapat>Kıyafetlere bak</button>
       </div>
       <div class="ozet" id="ozet">
+        <form class="kupon" id="kuponForm">
+          <label class="gizli" for="kuponKod">Kupon kodu</label>
+          <input class="duz-alan" id="kuponKod" name="kod" placeholder="Kupon kodu" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button class="dugme ikincil kucuk" type="submit">Uygula</button>
+        </form>
+        <p class="kupon-not" id="kuponNot" role="status" hidden></p>
         <p><span>Ara toplam</span><b id="araToplam"></b></p>
+        <p class="indirim-satir" id="indirimSatir" hidden><span><span id="indirimAd"></span> <button type="button" id="kuponKaldir">Kaldır</button></span><b id="indirimTutar"></b></p>
         <p><span>Kargo</span><b id="kargoTutar"></b></p>
         <p class="toplam"><span>Toplam</span><b id="genelToplam"></b></p>
         <button class="dugme ana tam" id="devamEt" type="button">Siparişi tamamla</button>
       </div>
     </div>
 
-    <form class="sepet-adim" id="adimForm" hidden novalidate>
-      <button class="geri" type="button" id="geriDon">← Sepete dön</button>
-      <p class="form-bilgi">Bilgilerini yaz, siparişin hazır bir WhatsApp mesajı olarak açılsın. Ödeme ve onay WhatsApp'tan yapılır.</p>
-      <label>Ad soyad *<input name="ad" autocomplete="name" required maxlength="80"></label>
-      <label>Telefon <small>(isteğe bağlı)</small><input name="telefon" type="tel" autocomplete="tel" maxlength="25" inputmode="tel"></label>
-      <label>Teslimat adresi *<textarea name="adres" rows="3" autocomplete="street-address" required maxlength="400"></textarea></label>
-      <label>Not <small>(isteğe bağlı)</small><textarea name="not" rows="2" maxlength="300" placeholder="Hediye paketi, teslim saati…"></textarea></label>
+    <form class="sepet-adim" data-adim="form" id="siparisForm" hidden novalidate>
+      <p class="form-bilgi">Siparişin hazır bir WhatsApp mesajı olarak açılır. Ödeme ve onay WhatsApp'tan yapılır.</p>
+      <label class="alan">Ad soyad<input name="ad" autocomplete="name" required maxlength="80"></label>
+      <label class="alan"><span>Telefon <small>(isteğe bağlı)</small></span><input name="telefon" type="tel" autocomplete="tel" maxlength="25"></label>
+      <label class="alan">Teslimat adresi<textarea name="adres" rows="3" autocomplete="street-address" required maxlength="400"></textarea></label>
+      <label class="alan"><span>Not <small>(isteğe bağlı)</small></span><textarea name="not" rows="2" maxlength="300" placeholder="Hediye paketi, teslim saati…"></textarea></label>
       <p class="form-hata" id="formHata" role="alert" hidden></p>
-      <p class="form-toplam">Ödenecek: <b id="formToplam"></b></p>
-      <button class="dugme whatsapp tam" type="submit" id="gonder">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.7.3-.2.3-.9.9-.9 2.2s1 2.6 1.1 2.7c.1.2 1.9 2.9 4.6 4 1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2.2-.6.2-1.1.1-1.2l-.5-.2Z"/></svg>
-        WhatsApp'ta gönder
-      </button>
+      <p class="form-toplam"><span>Ödenecek</span><b id="formToplam"></b></p>
+      <button class="dugme whatsapp tam" type="submit" id="gonder"><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#whatsapp"/></svg>WhatsApp'ta gönder</button>
     </form>
 
-    <div class="sepet-adim tamam" id="adimTamam" hidden>
-      <div class="tamam-ikon">🎉</div>
+    <div class="sepet-adim tamam" data-adim="tamam" hidden>
+      <div class="tamam-sanat" id="tamamSanat"></div>
       <h4>Siparişin hazır!</h4>
-      <p>Sipariş numaran: <b id="siparisNo"></b></p>
-      <p class="kucuk">WhatsApp yeni sekmede açıldı. Açılmadıysa aşağıdaki düğmeye bas ve mesajı gönder.</p>
-      <a class="dugme whatsapp tam" id="waLink" href="#" target="_blank" rel="noopener noreferrer">WhatsApp'ı aç</a>
-      <details class="mesaj-onizleme"><summary>Gönderilecek mesaj</summary><pre id="mesajOnizleme"></pre></details>
-      <button class="dugme ikincil tam" type="button" data-sepet-kapat>Alışverişe devam et</button>
+      <p>Numaran <b id="siparisNo"></b></p>
+      <p class="form-bilgi">WhatsApp yeni sekmede açıldı; mesajı oradan göndermen yeterli. Açılmadıysa düğmeye bas.</p>
+      <a class="dugme whatsapp tam" id="waLink" href="#" target="_blank" rel="noopener noreferrer"><svg class="ikon" aria-hidden="true"><use href="/ikonlar.svg#whatsapp"/></svg>WhatsApp'ı aç</a>
+      <details class="mesaj-onizleme"><summary>Gönderilecek mesajı gör</summary><pre id="mesajOnizleme"></pre></details>
+      <button class="dugme ikincil tam" type="button" data-kapat>Alışverişe devam et</button>
     </div>
-  </aside>
 
-  <div class="bildirim" id="bildirim" role="status" aria-live="polite"></div>
+    <div class="sepet-adim" data-adim="siparisler" id="siparislerim" hidden></div>
+  </dialog>
+
+  <div class="bildirim" id="bildirim" role="status" popover="manual"></div>
 </body>
 </html>

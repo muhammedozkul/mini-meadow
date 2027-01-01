@@ -1,41 +1,14 @@
-import { CIZIM_ADLARI, DESEN_ADLARI, urunGorseli, acik } from './cizimler.js';
+import { CIZIM_ADLARI, DESEN_ADLARI, urunGorseli } from './cizimler.js';
+import { $, $$, DURUM_ADLARI, bildir, el, ikon, kucult, para, satis, toplamStok } from './ortak.js';
 
-const $ = (s, k = document) => k.querySelector(s);
-const $$ = (s, k = document) => [...k.querySelectorAll(s)];
-const tl = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
-const para = (n) => tl.format(n);
 const sayiYaz = (n) => (Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(2).replace('.', ','));
-const DURUM_ADLARI = { yeni: 'Yeni', onaylandi: 'Onaylandı', kargoda: 'Kargoda', teslim: 'Teslim edildi', iptal: 'İptal' };
 const BEDEN_HAZIR = {
   bebek: ['0-3 ay', '3-6 ay', '6-12 ay', '12-18 ay', '18-24 ay'],
   cocuk: ['2-3 yaş', '3-4 yaş', '4-5 yaş', '5-6 yaş', '7-8 yaş', '9-10 yaş'],
   tek: ['Standart'],
 };
 
-const veri = { ayarlar: {}, kategoriler: [], urunler: [], siparisler: [] };
-let sekme = 'ozet';
-
-function el(etiket, ozellik = {}, ...cocuklar) {
-  const e = document.createElement(etiket);
-  for (const [k, v] of Object.entries(ozellik)) {
-    if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (v === true) e.setAttribute(k, '');
-    else if (v !== false && v != null) e.setAttribute(k, v);
-  }
-  e.append(...cocuklar.filter((c) => c != null));
-  return e;
-}
-
-let bildirimZaman;
-function bildir(mesaj) {
-  const b = $('#bildirim');
-  b.textContent = mesaj;
-  b.classList.add('gorunur');
-  clearTimeout(bildirimZaman);
-  bildirimZaman = setTimeout(() => b.classList.remove('gorunur'), 2600);
-}
+const veri = { ayarlar: {}, kategoriler: [], urunler: [], siparisler: [], kuponlar: [] };
 
 function hataGoster(kutu, mesaj) {
   kutu.textContent = mesaj;
@@ -132,27 +105,20 @@ function ciz() {
   siparisleriCiz();
   urunleriCiz();
   kategorileriCiz();
+  kuponlariCiz();
   ayarlariDoldur();
 }
 
 function sekmeAc(ad) {
-  sekme = ad;
   for (const b of $$('#sekmeler button')) b.setAttribute('aria-selected', String(b.dataset.sekme === ad));
   for (const s of $$('.bolum')) s.hidden = s.dataset.bolum !== ad;
   try { sessionStorage.setItem('mm-panel-sekme', ad); } catch { /* yok say */ }
 }
 for (const b of $$('#sekmeler button')) b.addEventListener('click', () => sekmeAc(b.dataset.sekme));
 
-const satis = (u) => (u.indirimli != null && u.indirimli < u.fiyat ? u.indirimli : u.fiyat);
-const toplamStok = (u) => u.stok.reduce((t, s) => t + s.adet, 0);
 const kategoriAdi = (id) => veri.kategoriler.find((k) => k.id === id)?.ad ?? '—';
 
-function resimKutusu(u, sinif) {
-  const k = el('div', { class: sinif });
-  k.style.background = u.gorsel ? '#f6f1ea' : acik(u.renk, 0.84);
-  k.append(urunGorseli(u));
-  return k;
-}
+const resimKutusu = (u, sinif) => el('div', { class: sinif }, urunGorseli(u));
 
 // ---------------------------------------------------------------- özet
 function ozetCiz() {
@@ -160,22 +126,18 @@ function ozetCiz() {
   const tukenen = aktif.flatMap((u) => u.stok.filter((s) => s.adet === 0)).length;
   const ciro = veri.siparisler.filter((s) => ['onaylandi', 'kargoda', 'teslim'].includes(s.durum)).reduce((t, s) => t + s.toplam, 0);
   const kartlar = [
-    ['Satıştaki ürün', aktif.length, 'var(--gok)'],
-    ['Yeni sipariş', veri.siparisler.filter((s) => s.durum === 'yeni').length, 'var(--mercan)'],
-    ['Tükenen beden', tukenen, 'var(--gunes)'],
-    ['Onaylanan satış', para(ciro), 'var(--nane)'],
+    ['Satıştaki ürün', aktif.length],
+    ['Yeni sipariş', veri.siparisler.filter((s) => s.durum === 'yeni').length],
+    ['Tükenen beden', tukenen],
+    ['Onaylanan satış', para(ciro)],
   ];
-  $('#istatistik').replaceChildren(...kartlar.map(([ad, deger, renk]) => {
-    const k = el('div', { class: 'ist' }, el('b', { text: String(deger) }), el('span', { text: ad }));
-    k.style.setProperty('--renk', renk);
-    return k;
-  }));
+  $('#istatistik').replaceChildren(...kartlar.map(([ad, deger]) => el('div', { class: 'ist' }, el('span', { text: ad }), el('b', { text: String(deger) }))));
 
   const azalan = aktif.flatMap((u) => u.stok.filter((s) => s.adet <= 2).map((s) => ({ u, s })))
     .sort((a, b) => a.s.adet - b.s.adet).slice(0, 8);
   $('#azalanlar').replaceChildren(...(azalan.length ? azalan.map(({ u, s }) => el('li', {},
     el('span', {}, `${u.ad} `, el('small', { text: s.beden })),
-    el('b', { text: s.adet === 0 ? 'Tükendi' : `${s.adet} adet` }))) : [el('li', { class: 'bos-satir', text: 'Bütün bedenlerde yeterli stok var 👍' })]));
+    el('b', { text: s.adet === 0 ? 'Tükendi' : `${s.adet} adet` }))) : [el('li', { class: 'bos-satir', text: 'Bütün bedenlerde yeterli stok var.' })]));
 
   const son = veri.siparisler.slice(0, 5);
   $('#sonSiparisler').replaceChildren(...(son.length ? son.map((s) => el('li', {},
@@ -191,11 +153,18 @@ function waTelefon(tel) {
   return r;
 }
 
-function siparisleriCiz() {
+/** Ekrandaki arama ve durum seçimine uyan siparişler; Excel'e de bunlar aktarılır. */
+function suzulmusSiparisler() {
   const filtre = $('#siparisFiltre').value;
-  const liste = veri.siparisler.filter((s) => filtre === 'hepsi' || s.durum === filtre);
+  const ara = kucult($('#siparisAra').value.trim());
+  return veri.siparisler.filter((s) => (filtre === 'hepsi' || s.durum === filtre) && (!ara || kucult(`${s.no} ${s.musteri} ${s.telefon}`).includes(ara)));
+}
+
+function siparisleriCiz() {
+  const liste = suzulmusSiparisler();
+  $('#csvIndir').disabled = !liste.length;
   if (!liste.length) {
-    $('#siparisListe').replaceChildren(el('p', { class: 'ipucu', text: filtre === 'hepsi' ? 'Henüz sipariş yok. Mağazadan bir sipariş denediğinde burada görünür.' : 'Bu durumda sipariş yok.' }));
+    $('#siparisListe').replaceChildren(el('p', { class: 'ipucu', text: veri.siparisler.length ? 'Bu aramaya uyan sipariş yok.' : 'Henüz sipariş yok. Mağazadan bir sipariş denediğinde burada görünür.' }));
     return;
   }
   const acikOlanlar = new Set($$('.siparis[open]').map((d) => d.dataset.no));
@@ -222,6 +191,7 @@ function siparisleriCiz() {
       el('thead', {}, el('tr', {}, el('th', { text: 'Ürün' }), el('th', { text: 'Beden' }), el('th', { text: 'Adet' }), el('th', { text: 'Tutar' }))),
       el('tbody', {}, ...s.kalemler.map((k) => el('tr', {},
         el('td', { text: k.ad }), el('td', { text: k.beden }), el('td', { text: String(k.adet) }), el('td', { text: para(k.tutar) }))),
+      s.kupon ? el('tr', {}, el('td', { colspan: '3', text: `Kupon ${s.kupon}` }), el('td', { text: '−' + para(s.indirim) })) : null,
       el('tr', {}, el('td', { colspan: '3', text: 'Kargo' }), el('td', { text: s.kargo ? para(s.kargo) : 'Ücretsiz' }))));
 
     const dugmeler = el('div', { class: 's-dugmeler' });
@@ -255,11 +225,29 @@ function siparisleriCiz() {
   }));
 }
 $('#siparisFiltre').addEventListener('change', siparisleriCiz);
+$('#siparisAra').addEventListener('input', siparisleriCiz);
+
+// Excel'in Türkçe sürümü sütunları noktalı virgülle ayırır, ondalığı virgülle okur; baştaki BOM Türkçe harfleri korur.
+function csvHucre(v) {
+  let s = typeof v === 'number' ? v.toFixed(2).replace('.', ',') : String(v ?? '');
+  if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // müşterinin yazdığı metin formül gibi çalışmasın
+  return /[;"\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+}
+$('#csvIndir').addEventListener('click', () => {
+  const baslik = ['Sipariş no', 'Tarih', 'Durum', 'Müşteri', 'Telefon', 'Adres', 'Ürünler', 'Ara toplam', 'Kupon', 'İndirim', 'Kargo', 'Toplam', 'Not'];
+  const satirlar = suzulmusSiparisler().map((s) => [s.no, s.tarih, DURUM_ADLARI[s.durum], s.musteri, s.telefon, s.adres,
+    s.kalemler.map((k) => `${k.adet} x ${k.ad} (${k.beden})`).join(', '), s.araToplam, s.kupon, s.indirim ?? 0, s.kargo, s.toplam, s.not]);
+  const metin = '\uFEFF' + [baslik, ...satirlar].map((r) => r.map(csvHucre).join(';')).join('\r\n');
+  const adres = URL.createObjectURL(new Blob([metin], { type: 'text/csv;charset=utf-8' }));
+  el('a', { href: adres, download: `siparisler-${new Date().toLocaleDateString('sv-SE')}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(adres), 1000);
+  bildir(`${satirlar.length} sipariş aktarıldı`);
+});
 
 // ---------------------------------------------------------------- ürünler
 function urunleriCiz() {
-  const ara = $('#urunAra').value.trim().toLocaleLowerCase('tr-TR');
-  const liste = veri.urunler.filter((u) => !ara || u.ad.toLocaleLowerCase('tr-TR').includes(ara));
+  const ara = kucult($('#urunAra').value.trim());
+  const liste = veri.urunler.filter((u) => !ara || kucult(u.ad).includes(ara));
   if (!liste.length) {
     $('#urunTablo').replaceChildren(el('p', { class: 'ipucu', text: 'Ürün bulunamadı.' }));
     return;
@@ -285,8 +273,8 @@ function urunleriCiz() {
       el('span', { class: 'u-stok' + (stok === 0 ? ' sifir' : tukenen ? ' az' : ''), text: stok === 0 ? 'Stok yok' : `${stok} adet${tukenen ? ` · ${tukenen} beden bitti` : ''}` }),
       el('label', { class: 'anahtar', title: 'Mağazada görünsün' }, anahtar, el('span', { text: u.aktif ? 'Açık' : 'Gizli' })),
       el('div', { class: 'u-dugmeler' },
-        el('button', { class: 'ikon-dugme', type: 'button', onclick: () => duzenleyiciAc(u) }, 'Düzenle'),
-        el('button', { class: 'ikon-dugme sil-d', type: 'button', 'aria-label': `${u.ad} sil`, onclick: () => urunSil(u) }, 'Sil')));
+        el('button', { class: 'satir-dugme', type: 'button', onclick: () => duzenleyiciAc(u) }, 'Düzenle'),
+        el('button', { class: 'satir-dugme sil-d', type: 'button', 'aria-label': `${u.ad} sil`, onclick: () => urunSil(u) }, 'Sil')));
   }));
 }
 $('#urunAra').addEventListener('input', urunleriCiz);
@@ -313,14 +301,13 @@ function stokSatiri(beden = '', adet = 0) {
   const satir = el('div', { class: 'stok-satir' },
     el('input', { 'aria-label': 'Beden', placeholder: 'Beden', value: beden, maxlength: '20', 'data-beden': true }),
     el('input', { 'aria-label': 'Adet', type: 'number', min: '0', max: '9999', step: '1', value: String(adet), inputmode: 'numeric', 'data-adet': true }),
-    el('button', { type: 'button', 'aria-label': 'Bedeni kaldır', title: 'Kaldır', onclick: () => satir.remove() }, '×'));
+    el('button', { type: 'button', 'aria-label': 'Bedeni kaldır', title: 'Kaldır', onclick: () => satir.remove() }, ikon('kapat')));
   return satir;
 }
 
 function onizle() {
   const u = { ad: uf.ad.value || 'Ürün', cizim: uf.cizim.value, renk: uf.renk.value, desen: uf.desen.value, gorsel };
   $('#dResim').replaceChildren(urunGorseli(u));
-  $('#dResim').style.background = gorsel ? '#f6f1ea' : acik(u.renk, 0.84);
   $('#dFotoKaldir').hidden = !gorsel;
   for (const a of [uf.cizim, uf.renk, uf.desen]) a.disabled = !!gorsel;
 }
@@ -439,9 +426,9 @@ function kategorileriCiz() {
     return el('li', {},
       giris,
       el('small', { text: `${say(k.id)} ürün` }),
-      el('button', { class: 'ikon-dugme', type: 'button', disabled: i === 0, 'aria-label': 'Yukarı taşı', onclick: () => kaydet({ yon: -1 }) }, '↑'),
-      el('button', { class: 'ikon-dugme', type: 'button', disabled: i === veri.kategoriler.length - 1, 'aria-label': 'Aşağı taşı', onclick: () => kaydet({ yon: 1 }) }, '↓'),
-      el('button', { class: 'ikon-dugme sil-d', type: 'button', onclick: async () => {
+      el('button', { class: 'satir-dugme', type: 'button', disabled: i === 0, 'aria-label': 'Yukarı taşı', onclick: () => kaydet({ yon: -1 }) }, '↑'),
+      el('button', { class: 'satir-dugme', type: 'button', disabled: i === veri.kategoriler.length - 1, 'aria-label': 'Aşağı taşı', onclick: () => kaydet({ yon: 1 }) }, '↓'),
+      el('button', { class: 'satir-dugme sil-d', type: 'button', onclick: async () => {
         if (!(await onayla(`"${k.ad}" kategorisi silinsin mi?`))) return;
         try { await api('kategori/' + encodeURIComponent(k.id), { method: 'DELETE' }); bildir('Kategori silindi'); await yenile(); }
         catch (h) { if (!(h instanceof OturumYok)) bildir(h.message); }
@@ -458,6 +445,44 @@ $('#kategoriForm').addEventListener('submit', async (e) => {
     bildir(`"${ad}" eklendi`);
     await yenile();
   } catch (h) { if (!(h instanceof OturumYok)) bildir(h.message); }
+});
+
+// ---------------------------------------------------------------- kuponlar
+function kuponlariCiz() {
+  const bugun = new Date().toLocaleDateString('sv-SE'); // yerel saatle 2027-01-31 biçimi
+  if (!veri.kuponlar.length) return $('#kuponListe').replaceChildren(el('li', { class: 'ipucu', text: 'Henüz kupon yok. Yandaki formdan ekleyebilirsin.' }));
+  $('#kuponListe').replaceChildren(...veri.kuponlar.map((k) => {
+    const doldu = k.sonTarih && k.sonTarih < bugun;
+    const kullanim = veri.siparisler.filter((s) => s.kupon === k.kod && s.durum !== 'iptal').length;
+    const anahtar = el('input', { type: 'checkbox', checked: k.aktif, 'aria-label': `${k.kod} açık` });
+    anahtar.addEventListener('change', async () => {
+      try { await api('kupon/' + k.kod, { method: 'PUT', govde: { aktif: anahtar.checked } }); bildir(`${k.kod} ${anahtar.checked ? 'açıldı' : 'kapatıldı'}`); await yenile(); }
+      catch (h) { anahtar.checked = !anahtar.checked; if (!(h instanceof OturumYok)) bildir(h.message); }
+    });
+    return el('li', { class: k.aktif && !doldu ? '' : 'pasif' },
+      el('div', { class: 'k-bilgi' },
+        el('b', { text: k.kod }),
+        el('span', { text: `${k.tur === 'yuzde' ? `%${k.deger}` : para(k.deger)} indirim${k.altSinir ? `, ${para(k.altSinir)} üzeri` : ''}` }),
+        el('small', { text: `${doldu ? 'Süresi doldu' : k.sonTarih ? `Son gün ${new Date(k.sonTarih + 'T12:00').toLocaleDateString('tr-TR')}` : 'Süresiz'}, ${kullanim} siparişte kullanıldı` })),
+      el('label', { class: 'anahtar' }, anahtar, el('span', { text: k.aktif ? 'Açık' : 'Kapalı' })),
+      el('button', { class: 'satir-dugme sil-d', type: 'button', 'aria-label': `${k.kod} kuponunu sil`, onclick: async () => {
+        if (!(await onayla(`${k.kod} kuponu silinsin mi? Eski siparişlerdeki indirim değişmez.`))) return;
+        try { await api('kupon/' + k.kod, { method: 'DELETE' }); bildir('Kupon silindi'); await yenile(); }
+        catch (h) { if (!(h instanceof OturumYok)) bildir(h.message); }
+      } }, 'Sil'));
+  }));
+}
+$('#kuponForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const govde = Object.fromEntries(['kod', 'tur', 'deger', 'altSinir', 'sonTarih'].map((a) => [a, f[a].value.trim()]));
+  try {
+    const v = await api('kupon', { method: 'POST', govde });
+    f.reset();
+    hataGoster($('#kuponHata'), '');
+    bildir(`${v.kod} eklendi`);
+    await yenile();
+  } catch (h) { if (!(h instanceof OturumYok)) hataGoster($('#kuponHata'), h.message); }
 });
 
 // ---------------------------------------------------------------- ayarlar

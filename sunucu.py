@@ -7,9 +7,13 @@ Ek paket gerekmez; yalnız Python 3 standart kütüphanesi.
 
 Veriler düz JSON dosyalarında durur (Zarif Çiçekçilik'teki gibi):
   veri/urunler.json, veri/kategoriler.json, veri/ayarlar.json  -> mağaza içeriği (git'te)
+  veri/kuponlar.json                                           -> indirim kuponları (git'te)
   veri/siparisler.json                                         -> gelen siparişler (git'e girmez)
   veri/gorseller/                                              -> panelden yüklenen ürün fotoğrafları
 Panel şifresi .env dosyasında: YONETIM_SIFRE=...
+
+Deneme yaparken gerçek veriye dokunmamak için (testler de böyle çalışır):
+  MAGAZA_PORT=8790 MAGAZA_VERI=/baska/veri MAGAZA_ENV=/baska/.env python3 sunucu.py
 """
 import base64
 import hashlib
@@ -23,22 +27,23 @@ import threading
 import time
 import unicodedata
 import webbrowser
-from datetime import datetime
+from datetime import date, datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
 KOK = Path(__file__).resolve().parent
 SAYFALAR = KOK / "public"
-VERI = KOK / "veri"
+VERI = Path(os.environ.get("MAGAZA_VERI") or KOK / "veri")
 GORSELLER = VERI / "gorseller"
-ENV = KOK / ".env"
+ENV = Path(os.environ.get("MAGAZA_ENV") or KOK / ".env")
 PORT = int(os.environ.get("MAGAZA_PORT", "8772"))
 
 DOSYALAR = {
     "urunler": VERI / "urunler.json",
     "kategoriler": VERI / "kategoriler.json",
     "ayarlar": VERI / "ayarlar.json",
+    "kuponlar": VERI / "kuponlar.json",
     "siparisler": VERI / "siparisler.json",
 }
 
@@ -48,14 +53,16 @@ ISTEK_BASLIGI = "X-Mini-Meadow"  # veri değiştiren her istek bu başlığı ta
 EN_FAZLA_GOVDE = 100_000
 EN_FAZLA_GORSEL = 3_000_000
 
-CIZIMLER = {"tisort", "body", "elbise", "pantolon", "etek", "sweatshirt", "mont", "salopet", "bere", "corap"}
-DESENLER = {"duz", "cizgili", "puantiye", "yildiz"}
+CIZIMLER = {"tisort", "sweatshirt", "pantolon", "etek", "elbise", "salopet", "body", "uzunbody", "mont", "yagmurluk",
+            "bere", "corap"}
+DESENLER = {"duz", "cizgili", "puantiye", "yildiz", "papatya", "ekose", "fitil"}
 YAS_GRUPLARI = {"bebek", "cocuk"}
 CINSIYETLER = {"kiz", "erkek", "unisex"}
 DURUMLAR = ["yeni", "onaylandi", "kargoda", "teslim", "iptal"]
 STOK_DUSEN = {"onaylandi", "kargoda", "teslim"}
 RENK_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 GORSEL_RE = re.compile(r"^[a-f0-9]{32}\.(jpg|png|webp)$")
+KUPON_RE = re.compile(r"^[A-Z0-9]{3,16}$")
 
 BEBEK_BEDEN = ["0-3 ay", "3-6 ay", "6-12 ay", "12-18 ay", "18-24 ay"]
 COCUK_BEDEN = ["2-3 yaş", "3-4 yaş", "4-5 yaş", "5-6 yaş", "7-8 yaş", "9-10 yaş"]
@@ -69,6 +76,7 @@ VARSAYILAN_AYARLAR = {
     "ucretsizKargo": 1500,
 }
 VARSAYILAN_KATEGORILER = ["Üst Giyim", "Alt Giyim", "Elbise & Etek", "Tulum & Body", "Dış Giyim", "Aksesuar"]
+VARSAYILAN_KUPONLAR = [{"kod": "PAPATYA10", "tur": "yuzde", "deger": 10, "altSinir": 500, "sonTarih": "", "aktif": True}]
 # (ad, açıklama, kategori, yaş, cinsiyet, fiyat, indirimli, çizim, renk, desen, yeni, bedenler, adetler)
 ORNEK_URUNLER = [
     ("Çizgili Pamuklu Tişört", "Yumuşak penye kumaş, her gün giyilecek rahat kesim. Yıkamada şeklini korur.",
@@ -78,7 +86,7 @@ ORNEK_URUNLER = [
     ("Puantiyeli Kısa Kollu Body", "Çıtçıtlı, zarf yakalı bebek body. Kolay giydirilir, cilde dost pamuk.",
      "Tulum & Body", "bebek", "unisex", 179.9, 149.9, "body", "#ffc94d", "puantiye", False, BEBEK_BEDEN, [5, 6, 4, 2, 1]),
     ("Yıldızlı Uzun Kollu Body", "Uzun kollu, alttan çıtçıtlı body. Gece gökyüzü desenli.",
-     "Tulum & Body", "bebek", "unisex", 199.9, None, "body", "#b9a7f0", "yildiz", True, BEBEK_BEDEN, [3, 3, 2, 2, 0]),
+     "Tulum & Body", "bebek", "unisex", 199.9, None, "uzunbody", "#b9a7f0", "yildiz", True, BEBEK_BEDEN, [3, 3, 2, 2, 0]),
     ("Puantiyeli Yazlık Elbise", "Hafif dokuma kumaş, belde kurdele detayı. Yaz günleri için serin bir seçim.",
      "Elbise & Etek", "cocuk", "kiz", 389.9, 329.9, "elbise", "#ff9db5", "puantiye", False, COCUK_BEDEN, [2, 3, 3, 2, 1, 1]),
     ("Yıldızlı Tül Elbise", "Kat kat tül etek, astarlı gövde. Doğum günleri ve özel günler için.",
@@ -88,7 +96,7 @@ ORNEK_URUNLER = [
     ("Rahat Kesim Jogger", "Lastikli paça ve bel, oyun parkının en rahat pantolonu.",
      "Alt Giyim", "cocuk", "unisex", 299.9, None, "pantolon", "#6b7a99", "duz", False, COCUK_BEDEN, [4, 5, 5, 4, 3, 2]),
     ("Fitilli Kadife Pantolon", "Yumuşak fitilli kadife, ayarlanabilir iç lastik.",
-     "Alt Giyim", "cocuk", "erkek", 339.9, None, "pantolon", "#a0704f", "cizgili", False, COCUK_BEDEN, [0, 0, 0, 0, 0, 0]),
+     "Alt Giyim", "cocuk", "erkek", 339.9, None, "pantolon", "#a0704f", "fitil", False, COCUK_BEDEN, [0, 0, 0, 0, 0, 0]),
     ("Denim Salopet", "Yumuşak yıkamalı denim, ayarlanabilir askılar ve ön cep.",
      "Tulum & Body", "cocuk", "unisex", 499.9, 429.9, "salopet", "#4f7fbf", "duz", False, COCUK_BEDEN, [2, 2, 3, 2, 1, 0]),
     ("Bebek Salopet", "Bacak içi çıtçıtlı, bez değiştirmesi kolay bebek salopeti.",
@@ -96,7 +104,7 @@ ORNEK_URUNLER = [
     ("Hafif Şişme Mont", "Katlanınca çantaya sığan hafif şişme mont. Rüzgâr geçirmez dış yüzey.",
      "Dış Giyim", "cocuk", "unisex", 899.9, None, "mont", "#ffb347", "duz", True, COCUK_BEDEN, [1, 2, 2, 2, 1, 1]),
     ("Puantiyeli Yağmurluk", "Su itici kumaş, kapüşonlu ve yansıtıcı şeritli yağmurluk.",
-     "Dış Giyim", "cocuk", "unisex", 749.9, 649.9, "mont", "#ffd23f", "puantiye", False, COCUK_BEDEN, [2, 2, 1, 1, 0, 0]),
+     "Dış Giyim", "cocuk", "unisex", 749.9, 649.9, "yagmurluk", "#ffd23f", "puantiye", False, COCUK_BEDEN, [2, 2, 1, 1, 0, 0]),
     ("Ponponlu Örgü Bere", "Akrilik karışımlı yumuşak örgü, kocaman ponpon.",
      "Aksesuar", "cocuk", "unisex", 149.9, None, "bere", "#ff7a59", "cizgili", False, ["Standart"], [8]),
     ("Bebek Beresi", "İnce pamuk örgü, yeni doğanlar için sıcacık.",
@@ -104,12 +112,21 @@ ORNEK_URUNLER = [
     ("Renkli Çorap Seti (3'lü)", "Kaydırmaz tabanlı, pamuklu üçlü çorap seti.",
      "Aksesuar", "cocuk", "unisex", 129.9, None, "corap", "#7cc4f2", "cizgili", True,
      ["19-22", "23-26", "27-30", "31-34"], [6, 5, 4, 3]),
+    ("Papatyalı Tişört", "Çayırdan toplanmış gibi: baştan aşağı papatya baskılı, bol kesim penye tişört.",
+     "Üst Giyim", "cocuk", "kiz", 269.9, None, "tisort", "#5fae6e", "papatya", True, COCUK_BEDEN, [3, 4, 5, 4, 2, 1]),
+    ("Ekose Pileli Etek", "Yünlü görünümlü ekose kumaş, yumuşak lastikli bel. Okul günlerine de yakışır.",
+     "Elbise & Etek", "cocuk", "kiz", 319.9, 269.9, "etek", "#3f6fb5", "ekose", False, COCUK_BEDEN, [2, 2, 3, 3, 2, 1]),
+    ("Çizgili Bebek Tişörtü", "Omuzdan çıtçıtlı, yumuşacık penye. Kafadan rahat geçer.",
+     "Üst Giyim", "bebek", "unisex", 169.9, None, "tisort", "#ef6a5b", "cizgili", True, BEBEK_BEDEN, [3, 4, 4, 3, 2]),
+    ("Bebek Eşofman Altı", "Geniş ribana bel, emeklemeye uygun bol ağ kesimi.",
+     "Alt Giyim", "bebek", "unisex", 189.9, None, "pantolon", "#3bb39a", "puantiye", False, BEBEK_BEDEN, [4, 5, 4, 3, 2]),
 ]
 
 _kilit = threading.RLock()        # dosya okuma-yazma ve stok değişikliklerini sıraya sokar
 _oturumlar: dict[str, float] = {}
 _hatali_giris: dict[str, list[float]] = {}
 _siparis_denemeleri: dict[str, list[float]] = {}
+_kupon_denemeleri: dict[str, list[float]] = {}
 
 
 # ---------------------------------------------------------------- JSON dosyaları
@@ -144,7 +161,7 @@ def kimlik_uret(ad: str, mevcut: set) -> str:
 
 
 def kurulum() -> None:
-    VERI.mkdir(exist_ok=True)
+    VERI.mkdir(parents=True, exist_ok=True)
     GORSELLER.mkdir(exist_ok=True)
     with _kilit:
         if not DOSYALAR["ayarlar"].exists():
@@ -170,6 +187,8 @@ def kurulum() -> None:
                 })
             yaz("urunler", urunler)
             print("Örnek ürünler oluşturuldu:", DOSYALAR["urunler"])
+        if not DOSYALAR["kuponlar"].exists():
+            yaz("kuponlar", VARSAYILAN_KUPONLAR)
         if not DOSYALAR["siparisler"].exists():
             yaz("siparisler", [])
         # Panelde yüklenip kaydedilmeden vazgeçilen fotoğrafları temizle.
@@ -263,7 +282,7 @@ def para(v, ad: str, bos_olabilir: bool = False):
         raise Hata(f"{ad} girilmeli.")
     try:
         k = kurus(str(v).replace(",", "."))
-    except ValueError:
+    except (ValueError, OverflowError):  # OverflowError: "inf" yazılırsa
         raise Hata(f"{ad} sayı olmalı.")
     if k < 0 or k > 10_000_000:
         raise Hata(f"{ad} geçersiz.")
@@ -325,6 +344,50 @@ def kullanilmayan_gorseli_sil(urunler: list, dosya: str) -> None:
         (GORSELLER / dosya).unlink(missing_ok=True)
 
 
+# ---------------------------------------------------------------- kupon
+def kupon_kodu(v) -> str:
+    """'çayır 10' yazılsa da CAYIR10 olur: Türkçe harfler sadeleşir, boşluklar atılır."""
+    s = str(v or "").translate(str.maketrans("çğıiöşüÇĞİÖŞÜ", "CGIIOSUCGIOSU"))
+    return re.sub(r"\s+", "", s).upper()[:40]
+
+
+def kupon_bul(kod: str, ara: int | None = None) -> dict:
+    """Geçerli kuponu döndürür. ara (kuruş) verilirse alt sınırı da denetler."""
+    k = next((k for k in oku("kuponlar") if k["kod"] == kod), None)
+    if not k or not k.get("aktif"):
+        raise Hata("Bu kupon kodu geçerli değil.", 422)
+    if k.get("sonTarih") and k["sonTarih"] < date.today().isoformat():
+        raise Hata("Bu kuponun süresi dolmuş.", 422)
+    if ara is not None and ara < kurus(k.get("altSinir", 0)):
+        raise Hata(f"Bu kupon {tl_yaz(kurus(k['altSinir']))} ve üzeri sepetlerde geçerli.", 422)
+    return k
+
+
+def kupon_indirimi(k: dict, ara: int) -> int:
+    """İndirim tutarı, kuruş. Yüzdede aşağı yuvarlanır; tutar kuponu sepeti sıfırın altına düşürmez."""
+    return ara * k["deger"] // 100 if k["tur"] == "yuzde" else min(ara, kurus(k["deger"]))
+
+
+def kupon_dogrula(g: dict) -> dict:
+    kod = kupon_kodu(g.get("kod"))
+    if not KUPON_RE.match(kod):
+        raise Hata("Kupon kodu 3-16 harf ve rakamdan oluşmalı.")
+    tur = g.get("tur") if g.get("tur") in ("yuzde", "tutar") else "yuzde"
+    deger = para(g.get("deger"), "İndirim")
+    if deger <= 0:
+        raise Hata("İndirim sıfırdan büyük olmalı.")
+    if tur == "yuzde" and (deger != int(deger) or deger > 90):
+        raise Hata("Yüzde indirimi 1 ile 90 arasında tam sayı olmalı.")
+    son = metin(g.get("sonTarih"), "Son gün", 10)
+    if son:
+        try:
+            son = date.fromisoformat(son).isoformat()
+        except ValueError:
+            raise Hata("Son gün geçerli bir tarih olmalı.")
+    return {"kod": kod, "tur": tur, "deger": deger, "altSinir": para(g.get("altSinir"), "Alt sınır", True) or 0,
+            "sonTarih": son, "aktif": bool(g.get("aktif", True))}
+
+
 # ---------------------------------------------------------------- sipariş
 def siparis_olustur(g: dict) -> dict:
     m = g.get("musteri") or {}
@@ -363,21 +426,29 @@ def siparis_olustur(g: dict) -> dict:
                          "birim": birim / 100, "tutar": birim * adet / 100})
         ara += birim * adet
     kargo = 0 if ara >= kurus(a.get("ucretsizKargo", 0)) else kurus(a.get("kargoUcreti", 0))
-    toplam = ara + kargo
+    kupon, indirim = "", 0
+    if g.get("kupon"):
+        bulunan = kupon_bul(kupon_kodu(g["kupon"]), ara)
+        kupon, indirim = bulunan["kod"], kupon_indirimi(bulunan, ara)
+    toplam = ara - indirim + kargo  # ücretsiz kargo sınırına indirimden önceki tutar bakılır (müşteri lehine)
+    takip = secrets.token_urlsafe(16)  # müşteri siparişini yalnız bu anahtarla sorgulayabilir
     siparisler = oku("siparisler")
     sira = max((s.get("sira", 0) for s in siparisler), default=0) + 1
     no = f"MM-{datetime.now():%y%m%d}-{sira:04d}"
     siparisler.insert(0, {
         "sira": sira, "no": no, "tarih": simdi(), "musteri": musteri, "telefon": telefon, "adres": adres,
-        "not": notlar, "kalemler": kalemler, "araToplam": ara / 100, "kargo": kargo / 100,
-        "toplam": toplam / 100, "durum": "yeni", "stokDusuldu": False,
+        "not": notlar, "kalemler": kalemler, "araToplam": ara / 100, "kupon": kupon, "indirim": indirim / 100,
+        "kargo": kargo / 100, "toplam": toplam / 100, "durum": "yeni", "stokDusuldu": False, "takip": takip,
     })
     yaz("siparisler", siparisler)
 
     satirlar = [f"Merhaba {a.get('magazaAdi') or 'Mini Meadow'}! Sipariş vermek istiyorum.", "", f"Sipariş no: {no}"]
     for k in kalemler:
         satirlar.append(f"• {k['ad']} — {k['beden']} × {k['adet']} = {tl_yaz(kurus(k['tutar']))}")
-    satirlar += ["", f"Ara toplam: {tl_yaz(ara)}", f"Kargo: {'Ücretsiz' if kargo == 0 else tl_yaz(kargo)}",
+    satirlar += ["", f"Ara toplam: {tl_yaz(ara)}"]
+    if kupon:
+        satirlar.append(f"Kupon ({kupon}): -{tl_yaz(indirim)}")
+    satirlar += [f"Kargo: {'Ücretsiz' if kargo == 0 else tl_yaz(kargo)}",
                  f"Toplam: {tl_yaz(toplam)}", "", f"Ad soyad: {musteri}"]
     if telefon:
         satirlar.append(f"Telefon: {telefon}")
@@ -387,7 +458,22 @@ def siparis_olustur(g: dict) -> dict:
     mesaj = "\n".join(satirlar)
     numara = re.sub(r"\D", "", str(a.get("whatsapp", "")))
     link = f"https://wa.me/{numara}?text={quote(mesaj)}" if numara else f"https://wa.me/?text={quote(mesaj)}"
-    return {"no": no, "mesaj": mesaj, "whatsapp": link, "toplam": toplam / 100}
+    return {"no": no, "mesaj": mesaj, "whatsapp": link, "toplam": toplam / 100, "takip": takip}
+
+
+def siparis_takip(g: dict) -> list:
+    """Müşterinin kendi siparişlerinin durumu. Anahtarı tutmayan ya da silinmiş sipariş sessizce atlanır."""
+    istenen = g.get("siparisler")
+    if not isinstance(istenen, list):
+        raise Hata("Geçersiz istek.")
+    kayitlar = {s["no"]: s for s in oku("siparisler")}
+    sonuc = []
+    for i in istenen[:20]:
+        s = kayitlar.get(str(i.get("no"))) if isinstance(i, dict) else None
+        if s and s.get("takip") and hmac.compare_digest(s["takip"].encode(), str(i.get("takip")).encode()):
+            sonuc.append({"no": s["no"], "tarih": s["tarih"], "toplam": s["toplam"], "durum": s["durum"],
+                          "kalemler": [{"ad": k["ad"], "beden": k["beden"], "adet": k["adet"]} for k in s["kalemler"]]})
+    return sonuc
 
 
 def siparis_durum_degistir(no: str, durum: str) -> None:
@@ -573,6 +659,19 @@ class Isleyici(SimpleHTTPRequestHandler):
             g = self.govde_oku()
             with _kilit:
                 return self.json_gonder(siparis_olustur(g), 201)
+        if yontem == "POST" and yol == "/api/kupon":
+            ip = self.client_address[0]
+            g = self.govde_oku()
+            with _kilit:
+                if sinirda_mi(_kupon_denemeleri, ip, 600, 20):  # kod tahmin etmeyi zorlaştırır
+                    raise Hata("Çok fazla kupon denemesi, biraz sonra tekrar dene.", 429)
+                _kupon_denemeleri[ip].append(time.time())
+                k = kupon_bul(kupon_kodu(g.get("kod")))
+            return self.json_gonder({a: k[a] for a in ("kod", "tur", "deger", "altSinir")})
+        if yontem == "POST" and yol == "/api/takip":
+            g = self.govde_oku()
+            with _kilit:
+                return self.json_gonder({"siparisler": siparis_takip(g)})
         raise Hata("Bulunamadı.", 404)
 
     def yonetim_api(self, yontem: str, yol: str):
@@ -617,7 +716,8 @@ class Isleyici(SimpleHTTPRequestHandler):
                     "ayarlar": magaza_ayarlari(oku("ayarlar"), panel=True),
                     "kategoriler": oku("kategoriler"),
                     "urunler": [disari(u) for u in oku("urunler")],
-                    "siparisler": oku("siparisler"),
+                    "kuponlar": oku("kuponlar"),
+                    "siparisler": [{a: d for a, d in s.items() if a != "takip"} for s in oku("siparisler")],
                 })
 
         if kaynak == "urun":
@@ -680,6 +780,28 @@ class Isleyici(SimpleHTTPRequestHandler):
                         raise Hata(f"Bu kategoride {n} ürün var. Önce ürünleri başka kategoriye taşıyın.", 409)
                     kategoriler.pop(i)
                     yaz("kategoriler", kategoriler)
+                    return self.json_gonder({"tamam": True})
+
+        if kaynak == "kupon":
+            g = self.govde_oku() if yontem in ("POST", "PUT") else {}
+            with _kilit:
+                kuponlar = oku("kuponlar")
+                if yontem == "POST" and not kimlik:
+                    d = kupon_dogrula(g)
+                    if any(k["kod"] == d["kod"] for k in kuponlar):
+                        raise Hata("Bu kodda bir kupon zaten var.", 409)
+                    yaz("kuponlar", [d, *kuponlar])
+                    return self.json_gonder({"kod": d["kod"]}, 201)
+                k = next((k for k in kuponlar if k["kod"] == kimlik), None)
+                if k is None:
+                    raise Hata("Kupon bulunamadı.", 404)
+                if yontem == "PUT":
+                    k["aktif"] = bool(g.get("aktif"))
+                    yaz("kuponlar", kuponlar)
+                    return self.json_gonder({"tamam": True})
+                if yontem == "DELETE":
+                    kuponlar.remove(k)
+                    yaz("kuponlar", kuponlar)
                     return self.json_gonder({"tamam": True})
 
         if kaynak == "siparis" and kimlik:
